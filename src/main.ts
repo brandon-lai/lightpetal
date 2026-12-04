@@ -1,8 +1,8 @@
 import "./styles/main.css";
-import { MathUtils } from "three";
-import { flowerById } from "./flower/library";
-import { enrich, hexToLinear } from "./render/color";
-import { DEFAULT_POLAR, Stage } from "./render/stage";
+import { App } from "./app/app";
+import { parseSettings, serializeSettings } from "./app/settings";
+import { newSeed } from "./flower/hash";
+import { FLOWERS } from "./flower/library";
 
 function hasWebGL2(): boolean {
   try {
@@ -12,51 +12,103 @@ function hasWebGL2(): boolean {
   }
 }
 
+/** Phones get the lighter default (30,000 points); tablets and laptops 80,000. */
+function isMobile(): boolean {
+  const short = Math.min(screen.width, screen.height);
+  const long = Math.max(screen.width, screen.height);
+  return short < 600 || (matchMedia("(pointer: coarse)").matches && long < 1100);
+}
+
+/** Keys typed into a control belong to the control. */
+function isTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && !!target.closest("input, textarea, select, button, summary, a, [contenteditable], dialog, [popover]");
+}
+
 const canvas = document.querySelector<HTMLCanvasElement>("#stage")!;
-const q = new URLSearchParams(location.search);
+const flowerIds = FLOWERS.map((f) => f.id);
 
 if (!hasWebGL2()) {
   document.documentElement.classList.add("no-webgl");
 } else {
-  const stage = new Stage(canvas);
-  const preset = flowerById(q.get("flower"));
-  const seed = Number(q.get("seed")) || 424242;
-  const count = Number(q.get("n")) || 80000;
-  stage.setFlower(preset, seed, count);
-  const c = preset.colors;
-  stage.setColors([c.centre, c.inner, c.middle, c.outer, "#D8B89C"].map((h) => enrich(hexToLinear(h), 1.6)));
-  stage.uniforms.uBloom.value = Number(q.get("bloom") ?? 1);
-  stage.uniforms.uExposure.value = Number(q.get("exp") ?? 0.5);
-  stage.bloom.strength = Number(q.get("glow") ?? 0.45);
-  stage.controls.autoRotate = false;
-  const az = MathUtils.degToRad(Number(q.get("az") ?? 0));
-  const el = q.has("el") ? MathUtils.degToRad(Number(q.get("el"))) : DEFAULT_POLAR;
-  stage.setView(az, el, Number(q.get("zoom") ?? 1));
+  const settings = parseSettings(location.search, { newSeed, flowers: flowerIds });
+  const reducedQuery = matchMedia("(prefers-reduced-motion: reduce)");
+  const app = new App(canvas, settings, {
+    reducedMotion: reducedQuery.matches,
+    mobile: isMobile(),
+    stressMs: import.meta.env.DEV ? Number(new URLSearchParams(location.search).get("stress")) || 0 : 0,
+  });
+  reducedQuery.addEventListener("change", (e) => app.setReducedMotion(e.matches));
 
-  let frame = 0;
-  const start = performance.now();
-  const draw = () => {
-    const t = (performance.now() - start) / 1000;
-    stage.uniforms.uClock.value = t;
-    stage.controls.update();
-    stage.render(t, Math.floor(t * 24));
-    frame++;
+  // The seed goes into the address bar at once, so even a link copied
+  // straight from it draws this exact flower.
+  const syncUrl = () => {
+    const q = serializeSettings(app.settings, flowerIds);
+    if (location.search.slice(1) !== q) history.replaceState(null, "", `${location.pathname}?${q}`);
   };
-  const loop = () => {
-    draw();
-    requestAnimationFrame(loop);
+  syncUrl();
+  app.onChange(syncUrl);
+
+  const name = document.querySelector<HTMLElement>(".name i");
+  const showName = () => {
+    if (name && name.textContent !== app.flower.binomial) name.textContent = app.flower.binomial;
   };
-  requestAnimationFrame(loop);
-  addEventListener("resize", () => stage.resize());
-  // Debug hooks for tuning captures; removed from the shipped entry in Phase 3.
-  const merge = (a: any, b: any): any => {
-    if (Array.isArray(b) || typeof b !== "object" || b === null) return b;
-    const out: any = { ...a };
-    for (const key of Object.keys(b)) out[key] = merge(a?.[key], b[key]);
-    return out;
-  };
-  const variant = (patch: object, n = count) => {
-    stage.setFlower(merge(preset, patch), seed, n);
-  };
-  Object.assign(window, { __lp: { stage, draw, variant, preset, get frame() { return frame; } } });
+  showName();
+  app.onChange(showName);
+
+  addEventListener("keydown", (e) => {
+    if (e.key === " " && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e.target)) {
+      e.preventDefault();
+      app.replay();
+    }
+  });
+
+  app.start();
+
+  // Diagnostics for captures and frame-time measurement. Read-only apart from
+  // seek(), which only moves the bloom's clock.
+  Object.assign(window, {
+    __lightpetal: {
+      stats: () => ({
+        drawn: app.drawnCount,
+        requested: app.requestedCount,
+        cuts: app.budget.cuts,
+        windows: app.budget.windows,
+        frameMs: app.frameMs,
+        frames: app.frames,
+        running: app.isRunning,
+        phase: app.timeline.phase,
+        t: app.timeline.t,
+        values: app.timeline.values(),
+        dpr: app.stage.dpr,
+        buffer: [app.stage.renderer.domElement.width, app.stage.renderer.domElement.height],
+      }),
+      seek: (t: number) => app.timeline.seek(t),
+      /** Draws `n` frames back to back, waiting on the GPU after each; returns ms per frame. */
+      bench: (n = 120) => {
+        const gl = app.stage.renderer.getContext();
+        const px = new Uint8Array(4);
+        const times: number[] = [];
+        for (let i = 0; i < n; i++) {
+          const t0 = performance.now();
+          app.step(1 / 60);
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+          times.push(performance.now() - t0);
+        }
+        times.sort((a, b) => a - b);
+        const at = (q: number) => Number(times[Math.min(times.length - 1, Math.floor(q * times.length))]!.toFixed(2));
+        return { median: at(0.5), p90: at(0.9), drawn: app.drawnCount };
+      },
+    },
+  });
+  if (import.meta.env.DEV) {
+    // Tuning hook: redraw the current flower with part of its preset changed.
+    const merge = (x: unknown, y: unknown): unknown => {
+      if (Array.isArray(y) || typeof y !== "object" || y === null) return y;
+      const out: Record<string, unknown> = { ...(x as Record<string, unknown>) };
+      for (const k of Object.keys(y)) out[k] = merge((x as Record<string, unknown> | undefined)?.[k], (y as Record<string, unknown>)[k]);
+      return out;
+    };
+    const variant = (patch: object) => app.stage.setFlower(merge(app.flower, patch) as typeof app.flower, app.settings.seed, app.drawnCount);
+    Object.assign(window, { __lp: { app, variant } });
+  }
 }

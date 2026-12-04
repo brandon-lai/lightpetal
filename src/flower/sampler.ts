@@ -16,8 +16,6 @@ import type { FlowerPreset } from "./schema";
 
 /** Astilbe particles, stored ahead of the flower so the flower stays a prefix. */
 export const COMPANION_COUNT = 7000;
-/** Share of particles that show as faint motes in the dark. */
-export const MOTE_SHARE = 0.018;
 
 const D2R = Math.PI / 180;
 const SEED_SCALE = 16777216;

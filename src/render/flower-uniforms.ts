@@ -3,7 +3,6 @@
 
 import { Vector4 } from "three";
 import type { FlowerPreset } from "../flower/schema";
-import { MOTE_SHARE } from "../flower/sampler";
 
 const D2R = Math.PI / 180;
 
@@ -38,6 +37,6 @@ export function packFlower(p: FlowerPreset, rotation = 0): FlowerUniformValues {
     uClosed: new Vector4(p.opening.closedRadius, p.opening.closedHeight, CENTRE_TYPES[p.centre.type], p.centre.radius),
     uCentre: new Vector4(p.centre.height, p.centre.rimPolarDegrees[0] * D2R, p.centre.rimPolarDegrees[1] * D2R, p.centre.petalDegrees * D2R),
     uSwirl: new Vector4(p.swirls.count, p.swirls.extent, p.swirls.offset, p.swirls.tiltDegrees * D2R),
-    uMotion: new Vector4(p.motion.drift, p.motion.breath, MOTE_SHARE, 0),
+    uMotion: new Vector4(p.motion.drift, p.motion.breath, 0, 0),
   };
 }

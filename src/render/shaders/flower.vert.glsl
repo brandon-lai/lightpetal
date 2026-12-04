@@ -21,7 +21,6 @@ uniform mat4 modelViewMatrix;
 uniform mat4 projectionMatrix;
 uniform mat4 viewMatrix;
 
-uniform float uTime;
 uniform float uClock;     // loop-safe clock for shimmer, drift and breathing
 uniform float uGather;    // 0 = scattered motes, 1 = assembled bud or flower
 uniform float uBloom;     // 0 = closed bud, 1 = full bloom
@@ -31,6 +30,9 @@ uniform float uDark;      // 0..1 progress through the dark opening phase
 uniform float uMoteGlow;  // brightness of the scattered motes
 
 uniform float uPixelScale; // drawing-buffer px per world unit at distance 1
+uniform float uDpr;
+uniform float uFlowerStart; // buffer index of the first flower particle (companions come first)
+uniform float uMotes;       // how many flower particles show as motes in the dark
 uniform float uSize;
 uniform float uDrift;
 uniform float uCompanions;
@@ -54,7 +56,7 @@ uniform vec4 uOpen;    // order (+1 outside-in, -1 inside-out), spread, closed p
 uniform vec4 uClosed;  // closed radius, closed height, centre type, centre radius
 uniform vec4 uCentre;  // centre height, centre polar inner, outer (rad), centre petal radius (rad)
 uniform vec4 uSwirl;   // count, extent (0..1 of rings), offset, tilt (rad)
-uniform vec4 uMotion;  // drift scale, breath scale, mote share, unused
+uniform vec4 uMotion;  // drift scale, breath scale, unused, unused
 uniform vec4 uBody;    // body radius (of the dome), light leaking through it, 0, 0
 uniform vec3 cameraPosition;
 
@@ -91,6 +93,8 @@ vec3 rotAxis(vec3 v, vec3 k, float a) {
   float s = sin(a);
   return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c);
 }
+
+const float BUD_LIGHT = 0.16;
 
 float smooth01(float x) {
   x = clamp(x, 0.0, 1.0);
@@ -319,6 +323,11 @@ void main() {
   vec3 p;
   float baseLight;
   float sizeW;
+  // Closed petals pack every point into a small bud, and additive light
+  // piles up there until it is a white blob in a haze. Each petal's light is
+  // scaled by how far it has opened, so the bud has the same surface
+  // brightness as the open flower.
+  float opened = 1.0;
 
   if (k < -0.5) {
     // Companion astilbe.
@@ -338,10 +347,12 @@ void main() {
     // into the opened cup.
     p.y -= 0.04 * ringOpen(0.0);
     p *= mix(0.85, 1.0, smooth01(uBloom * 2.0));
+    opened = smooth01(uBloom * 1.4);
   } else {
     float o = ringOpen(clamp((k - uPet.z) / max(uPet.x - uPet.z - 1.0, 1.0), 0.0, 1.0));
     // Loop mode: petals loosen as they fade.
     float loosen = uFade * (0.35 + 0.65 * hash(s, 211u));
+    opened = o;
     vec2 cover;
     p = petalPoint(k, u, v, min(o + loosen * 0.4, 1.25), s, n, t, rim, cover);
     // Face points dim with depth below the rim (the crease); rims are the line.
@@ -365,10 +376,22 @@ void main() {
   vec3 ph = vec3(hash(s, 61u), hash(s, 67u), hash(s, 71u)) * TAU;
   vec3 rate = 0.18 + vec3(hash(s, 73u), hash(s, 79u), hash(s, 83u)) * 0.22;
   p += dr * 0.012 * sin(uClock * rate + ph);
+  // Wind: toward the windy end the whole flower sways a little on its stem.
+  float sway = dr * uDrift * 0.03;
+  if (sway > 0.0) {
+    vec3 base = vec3(0.0, -0.8, 0.0);
+    vec3 q = p - base;
+    q = rotAxis(q, vec3(1.0, 0.0, 0.0), sway * sin(uClock * 0.23));
+    q = rotAxis(q, vec3(0.0, 0.0, 1.0), sway * sin(uClock * 0.17 + 1.3));
+    p = q + base;
+  }
 
   // Gathering from (and dissolving into) scattered motes.
   uint ms = s;
-  float isMote = step(hash(ms, 97u), uMotion.z);
+  // The first few flower particles are the motes. Sampling is prefix-stable
+  // and the auto-scale only trims the end, so these are always drawn.
+  float id = float(gl_VertexID) - uFlowerStart;
+  float isMote = step(0.0, id) * (1.0 - step(uMotes, id));
   float stagger = hash(ms, 109u);
   float g = smooth01((uGather * 1.6 - stagger * 0.6));
   vec3 m = motePoint(ms, 1.0);
@@ -391,8 +414,10 @@ void main() {
     float along = dot(rel, uRayD);
     vec3 perp = rel - uRayD * along;
     float dist = length(perp);
-    float fall = 1.0 - smoothstep(0.0, uPushRadius, dist);
-    p += normalize(perp + 1e-5) * fall * fall * uPushRadius * 0.55 * uPush;
+    // A Gaussian keeps the parting soft: the steepest compression is about
+    // 2x, so the moved points do not pile up into a bright ring.
+    float sigma = uPushRadius * 0.75;
+    p += normalize(perp + 1e-5) * exp(-dist * dist / (sigma * sigma)) * uPushRadius * 0.45 * uPush;
   }
 
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
@@ -409,6 +434,7 @@ void main() {
   float front = mix(0.32, 1.0, smoothstep(-0.35, 0.3, facing));
   float trans = pow(1.0 - abs(facing), 2.0) * uEdge2.z * mix(0.4, 1.0, t) * (1.0 - 0.6 * smoothstep(0.8, 1.0, t));
   float light = baseLight * lambert * front + trans * (0.15 + 0.85 * rim) * baseLight;
+  light *= mix(BUD_LIGHT, 1.0, opened);
   // A sheet of points seen edge-on stacks up along the line of sight and
   // glows brighter than the same sheet face-on; an opaque petal would not.
   // Thin it out by how edge-on the surface is.
@@ -429,23 +455,22 @@ void main() {
   if (uRipple.w >= 0.0) {
     float dist = length(p - uRipple.xyz);
     float front0 = uRipple.w * 0.9;
-    rip = exp(-pow((dist - front0) / 0.12, 2.0)) * exp(-uRipple.w * 0.9);
+    rip = exp(-pow((dist - front0) / 0.09, 2.0)) * exp(-uRipple.w * 0.9);
   }
   vRipple = rip;
 
-  // Motes: only a few are visible while scattered, the rest fade in as they
-  // arrive.
+  // Motes: while scattered only the motes show, each a faint even point; the
+  // rest fade in as they arrive.
   float arrive = g * g;
   float moteVis = isMote * uMoteGlow * (1.0 - g);
-  float vis = max(arrive, moteVis);
-  if (kind > 1.5) vis = g;
-  light *= vis;
+  float vis = kind > 1.5 ? g : max(arrive, moteVis);
+  light = kind > 1.5 ? light * g : light * arrive + 0.5 * moteVis;
   if (uFade > 0.0) light *= 1.0 - smooth01(uFade * 1.25 - hash(s, 233u) * 0.25);
 
   float px = uPixelScale / max(-mv.z, 0.05);
   float size = 0.0105 * uSize * sizeW * px * (1.0 + soft * 0.7);
   // While scattered, a mote is a single soft point.
-  size = mix(max(size, 2.0), size, g);
+  size = mix(max(size, 2.2 * uDpr), size, g);
   // Keep tiny points from aliasing: shrink brightness instead of size.
   float minPx = 1.2;
   if (size < minPx) {

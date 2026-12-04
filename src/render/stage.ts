@@ -39,6 +39,8 @@ const FLOWER_RADIUS = 1.16;
 export const TARGET = new Vector3(0, 0.2, 0);
 /** Default view: 24 degrees off the flower's axis, like the reference photos. */
 export const DEFAULT_POLAR = MathUtils.degToRad(26);
+/** "A few faint motes of light drift in from the edges." */
+const MOTES = 160;
 
 const FINAL_VERT = /* glsl */ `
 varying vec2 vUv;
@@ -53,7 +55,6 @@ function makeUniforms() {
   const v4 = () => new Vector4();
   const f = { uPet: v4(), uRim: v4(), uSz: v4(), uDrop: v4(), uCup: v4(), uEdge: v4(), uEdge2: v4(), uOpen: v4(), uClosed: v4(), uCentre: v4(), uSwirl: v4(), uMotion: v4() };
   return {
-    uTime: { value: 0 },
     uClock: { value: 0 },
     uGather: { value: 1 },
     uBloom: { value: 1 },
@@ -62,6 +63,9 @@ function makeUniforms() {
     uDark: { value: 1 },
     uMoteGlow: { value: 0.55 },
     uPixelScale: { value: 500 },
+    uDpr: { value: 1 },
+    uFlowerStart: { value: COMPANION_COUNT },
+    uMotes: { value: MOTES },
     uSize: { value: 1 },
     uDrift: { value: 0.3 },
     uCompanions: { value: 0 },
@@ -188,6 +192,7 @@ export class Stage {
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
     this.uniforms.uPixelScale.value = (this.height * this.dpr) / (2 * Math.tan(MathUtils.degToRad(FOV / 2)));
+    this.uniforms.uDpr.value = this.dpr;
     this.refit(zoom);
   }
 
@@ -292,8 +297,7 @@ export class Stage {
     stops.forEach((c, i) => this.uniforms.uCol.value[i]?.set(c[0], c[1], c[2]));
   }
 
-  render(time: number, frame: number): void {
-    this.uniforms.uTime.value = time;
+  render(frame: number): void {
     this.uniforms.uCamAz.value = Math.atan2(this.camera.position.x - TARGET.x, this.camera.position.z - TARGET.z);
     this.final.uniforms.uFrame!.value = frame;
     this.composer.render();
