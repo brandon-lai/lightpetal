@@ -1,0 +1,92 @@
+/*
+ * Lightpetal tokens. The world is a lit specimen in a dark gallery: the
+ * flower is the only light source, and the interface is the small label
+ * card beside it. Colour posture is restrained: one warm ivory neutral
+ * (hue 95, sampled from the flower's middle petals) and one accent, the
+ * green-white of the closed bud (hue 125). Ramps were built in OKLCH with
+ * culori; contrast pairs are listed in DESIGN.md.
+ */
+
+@import "@fontsource-variable/atkinson-hyperlegible-next/wght.css";
+@import "@fontsource-variable/brygada-1918/wght-italic.css";
+
+:root {
+  color-scheme: dark;
+
+  /* Primitives: ivory neutral ramp, tinted toward the petals. */
+  --ivory-50: oklch(0.975 0.012 95);
+  --ivory-100: oklch(0.95 0.015 95);
+  --ivory-200: oklch(0.9 0.016 95);
+  --ivory-300: oklch(0.82 0.016 95);
+  --ivory-400: oklch(0.74 0.014 95);
+  --ivory-500: oklch(0.62 0.012 95);
+  --ivory-600: oklch(0.5 0.01 95);
+  --ivory-700: oklch(0.38 0.009 95);
+  --ivory-800: oklch(0.28 0.008 95);
+  --ivory-850: oklch(0.235 0.008 95);
+  --ivory-900: oklch(0.2 0.007 95);
+  --ivory-925: oklch(0.175 0.006 95);
+  --ivory-950: oklch(0.15 0.005 95);
+
+  /* Primitives: bud green-white, the closed centre of the flower. */
+  --bud-100: oklch(0.95 0.04 125);
+  --bud-200: oklch(0.9 0.06 125);
+  --bud-300: oklch(0.84 0.075 125);
+  --bud-700: oklch(0.42 0.06 125);
+  --bud-900: oklch(0.24 0.035 125);
+
+  /* The PRD pins the ground: near-black #050505 under the light. */
+  --ground: #050505;
+
+  /* Roles */
+  --surface-page: var(--ground);
+  --surface-panel: var(--ivory-925);
+  --surface-control: var(--ivory-900);
+  --surface-control-hover: var(--ivory-850);
+  --surface-selected: var(--bud-900);
+  --text: var(--ivory-100);
+  --text-strong: var(--ivory-50);
+  --text-muted: var(--ivory-400);
+  --text-name: var(--ivory-300);
+  --text-selected: var(--bud-100);
+  --primary: var(--bud-200);
+  --primary-ink: var(--bud-900);
+  --focus: var(--bud-200);
+  --line: var(--ivory-800);
+  --line-strong: var(--ivory-600);
+  --line-selected: var(--bud-300);
+  --ring: oklch(0.95 0.015 95 / 0.1);
+  --shadow-panel: 0 0 0 1px var(--ring), 0 16px 48px -12px oklch(0 0 0 / 0.7), 0 4px 12px -4px oklch(0 0 0 / 0.5);
+  --selection: oklch(0.9 0.06 125 / 0.3);
+
+  /* Type: Atkinson Hyperlegible Next for the interface, Brygada 1918 italic
+     for names, like the label on a herbarium sheet. */
+  --font-ui: "Atkinson Hyperlegible Next Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-name: "Brygada 1918 Variable", Georgia, "Times New Roman", serif;
+  --text-xs: 0.8125rem; /* 13px */
+  --text-sm: 0.875rem; /* 14px */
+  --text-md: 0.9375rem; /* 15px */
+  --text-lg: 1.25rem; /* 20px */
+  --leading: 1.45;
+
+  /* Space and shape. Radii are concentric: panel 20 = control 8 + padding 12. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --edge: 12px;
+  --radius-panel: 20px;
+  --radius-control: 8px;
+  --radius-pill: 999px;
+  --hit: 44px;
+
+  /* Motion: ease-out family only. The idle fade is deliberately slow, so the
+     icon recedes rather than blinks out (see DESIGN.md). */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --dur-press: 150ms;
+  --dur-hover: 150ms;
+  --dur-enter: 200ms;
+  --dur-exit: 150ms;
+  --dur-idle: 700ms;
+}

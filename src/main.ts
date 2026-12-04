@@ -3,6 +3,9 @@ import { App } from "./app/app";
 import { parseSettings, serializeSettings } from "./app/settings";
 import { newSeed } from "./flower/hash";
 import { FLOWERS } from "./flower/library";
+import { mountChrome } from "./ui/chrome";
+import { prepareLinkButton, saveImage, shareLink } from "./ui/export";
+import { mountPanel } from "./ui/panel";
 
 function hasWebGL2(): boolean {
   try {
@@ -40,20 +43,58 @@ if (!hasWebGL2()) {
   reducedQuery.addEventListener("change", (e) => app.setReducedMotion(e.matches));
 
   // The seed goes into the address bar at once, so even a link copied
-  // straight from it draws this exact flower.
+  // straight from it draws this exact flower. Slider drags are coalesced:
+  // browsers throttle a page that rewrites its URL every frame.
+  let urlTimer = 0;
   const syncUrl = () => {
+    clearTimeout(urlTimer);
     const q = serializeSettings(app.settings, flowerIds);
     if (location.search.slice(1) !== q) history.replaceState(null, "", `${location.pathname}?${q}`);
   };
   syncUrl();
-  app.onChange(syncUrl);
+  app.onChange(() => {
+    clearTimeout(urlTimer);
+    urlTimer = window.setTimeout(syncUrl, 250);
+  });
 
   const name = document.querySelector<HTMLElement>(".name i");
   const showName = () => {
     if (name && name.textContent !== app.flower.binomial) name.textContent = app.flower.binomial;
+    const label = `A ${app.flower.name.toLowerCase()} drawn in points of light on a dark background`;
+    if (canvas.getAttribute("aria-label") !== label) canvas.setAttribute("aria-label", label);
   };
   showName();
   app.onChange(showName);
+
+  const panel = document.querySelector<HTMLElement>("#settings")!;
+  const chrome = mountChrome(panel);
+  const linkButton = panel.querySelector<HTMLButtonElement>('[data-action="link"]')!;
+  prepareLinkButton(linkButton);
+  const renderPanel = mountPanel(panel, app, {
+    save: (fourK, button) => void saveImage(app, fourK, button),
+    link: (button) => void shareLink(button, syncUrl),
+    wallpaper: () => chrome.setWallpaper(!chrome.wallpaper),
+    isWallpaper: () => chrome.wallpaper,
+  });
+  chrome.onWallpaperChange(renderPanel);
+
+  // An open panel moves the flower into the space it leaves free, when it
+  // would otherwise cover part of it (a phone's bottom sheet, a tablet).
+  const frameForPanel = () => {
+    if (!panel.matches(":popover-open")) return app.frameFreeArea(null);
+    const r = panel.getBoundingClientRect();
+    const radius = app.stage.flowerScreenRadius * 0.92;
+    const cx = innerWidth / 2;
+    const cy = innerHeight / 2;
+    const nearX = Math.max(r.left, Math.min(cx, r.right));
+    const nearY = Math.max(r.top, Math.min(cy, r.bottom));
+    if (Math.hypot(nearX - cx, nearY - cy) > radius) return app.frameFreeArea(null);
+    const sheet = r.width >= innerWidth - 1;
+    app.frameFreeArea(sheet ? { x: 0, y: 0, w: innerWidth, h: Math.max(0, r.top) } : { x: 0, y: 0, w: Math.max(0, r.left), h: innerHeight });
+  };
+  panel.addEventListener("toggle", frameForPanel);
+  new ResizeObserver(frameForPanel).observe(panel);
+  addEventListener("resize", frameForPanel);
 
   addEventListener("keydown", (e) => {
     if (e.key === " " && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e.target)) {

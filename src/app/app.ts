@@ -52,6 +52,9 @@ export class App {
   private frameNo = 0;
   private readonly recent: number[] = [];
   private readonly listeners = new Set<() => void>();
+  /** Where the flower should sit (see Stage.setFraming), and where it is on the way there. */
+  private framingTarget = { dx: 0, dy: 0, s: 1 };
+  private framingNow = { dx: 0, dy: 0, s: 1 };
   private readonly cleanups: (() => void)[] = [];
 
   constructor(
@@ -78,6 +81,23 @@ export class App {
     const onResize = () => this.stage.resize();
     addEventListener("resize", onResize);
     this.cleanups.push(() => removeEventListener("resize", onResize));
+    // With auto-orbit off the camera is part of the link, so a view the
+    // visitor settles on is kept.
+    const onEnd = () => {
+      if (!this.orbitOn) this.captureView();
+    };
+    this.stage.controls.addEventListener("end", onEnd);
+    this.cleanups.push(() => this.stage.controls.removeEventListener("end", onEnd));
+  }
+
+  private captureView(): void {
+    const v = this.stage.getView();
+    const round = (x: number, k: number) => Math.round(x * k) / k;
+    this.settings = {
+      ...this.settings,
+      view: { az: round(MathUtils.radToDeg(v.azimuth), 10), el: round(MathUtils.radToDeg(v.polar), 10), zoom: round(v.zoom, 100) },
+    };
+    this.emit();
   }
 
   // ---- settings ---------------------------------------------------------
@@ -117,7 +137,12 @@ export class App {
       this.cap = Number.POSITIVE_INFINITY;
       this.stage.setCount(this.drawnCount);
     }
-    if (changed.includes("orbit")) this.orbitChosen = this.settings.orbit;
+    const view = this.settings.view;
+    if (changed.includes("view") && view) this.stage.setView(MathUtils.degToRad(view.az), MathUtils.degToRad(view.el), view.zoom);
+    if (changed.includes("orbit")) {
+      this.orbitChosen = this.settings.orbit;
+      if (!this.settings.orbit && !changed.includes("view")) this.captureView();
+    }
     if (changed.includes("flower") || changed.includes("seed")) {
       const next = flowerById(this.settings.flower);
       const seed = this.settings.seed;
@@ -177,6 +202,37 @@ export class App {
     this.ripple(at);
     // Play-once ended in the dark: a tap brings the flower back.
     if (this.timeline.isResting) this.replay();
+  }
+
+  /**
+   * Keeps the whole flower in view beside an open panel: `free` is the
+   * unobscured part of the screen in CSS px, or null for all of it.
+   */
+  frameFreeArea(free: { x: number; y: number; w: number; h: number } | null): void {
+    const W = this.stage.width;
+    const H = this.stage.height;
+    if (!free || free.w < 1 || free.h < 1) this.framingTarget = { dx: 0, dy: 0, s: 1 };
+    else {
+      const s = Math.min(1, Math.min(free.w, free.h) / Math.min(W, H));
+      this.framingTarget = { dx: free.x + free.w / 2 - W / 2, dy: free.y + free.h / 2 - H / 2, s };
+    }
+    // Reduced motion: the flower moves at once rather than gliding.
+    if (this.reduced) this.easeFraming(Number.POSITIVE_INFINITY);
+  }
+
+  private easeFraming(dt: number): void {
+    const t = this.framingTarget;
+    const n = this.framingNow;
+    if (n.dx === t.dx && n.dy === t.dy && n.s === t.s) return;
+    const k = 1 - Math.exp(-dt * 9);
+    const near = Math.abs(t.dx - n.dx) < 0.3 && Math.abs(t.dy - n.dy) < 0.3 && Math.abs(t.s - n.s) < 0.001;
+    this.framingNow = near || k >= 1 ? { ...t } : { dx: n.dx + (t.dx - n.dx) * k, dy: n.dy + (t.dy - n.dy) * k, s: n.s + (t.s - n.s) * k };
+    this.stage.setFraming(this.framingNow.dx, this.framingNow.dy, this.framingNow.s);
+  }
+
+  /** The current frame as a PNG: screen size, or `longSide` px on the long side. */
+  snapshot(longSide: number | null = null): Promise<Blob> {
+    return this.stage.snapshot(longSide, Math.floor(this.clock * 24));
   }
 
   setPaused(paused: boolean): void {
@@ -256,6 +312,7 @@ export class App {
     const rip = u.uRipple.value;
     if (rip.w >= 0) rip.w = rip.w + dt > RIPPLE_LIFE ? -1 : rip.w + dt;
     this.pointer.update(dt);
+    this.easeFraming(dt);
     this.stage.controls.update(motion);
     this.stage.render(Math.floor(this.clock * 24));
     this.frameNo++;

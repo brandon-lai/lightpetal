@@ -142,5 +142,6 @@ export function serializeSettings(s: Settings, flowers: readonly string[]): stri
   if (!s.orbit) q.set("orbit", "0");
   if (s.companions) q.set("comp", "1");
   if (!s.orbit && s.view) q.set("cam", [fmt(s.view.az, 1), fmt(s.view.el, 1), fmt(s.view.zoom)].join(","));
-  return q.toString();
+  // Commas are legal in a query; leaving them bare keeps a pasted link readable.
+  return q.toString().replaceAll("%2C", ",");
 }

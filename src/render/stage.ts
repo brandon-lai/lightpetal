@@ -116,6 +116,7 @@ export class Stage {
   private companionsSeed = -1;
   private count = 0;
   private companions = false;
+  private framing = { dx: 0, dy: 0, s: 1 };
   width = 1;
   height = 1;
   dpr = 1;
@@ -168,6 +169,7 @@ export class Stage {
         uFrame: { value: 0 },
         uGround: { value: new Vector3(5 / 255, 5 / 255, 5 / 255) },
         uGrain: { value: 0.018 },
+        uGrainScale: { value: 1 },
         uWhite: { value: 1 },
       },
       vertexShader: FINAL_VERT,
@@ -191,9 +193,28 @@ export class Stage {
     this.composer.setSize(this.width, this.height);
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
-    this.uniforms.uPixelScale.value = (this.height * this.dpr) / (2 * Math.tan(MathUtils.degToRad(FOV / 2)));
     this.uniforms.uDpr.value = this.dpr;
+    this.applyFraming();
     this.refit(zoom);
+  }
+
+  /**
+   * Moves and scales the picture so the flower sits whole in the part of the
+   * screen an open panel leaves free. `dx`/`dy` are the free area's centre
+   * relative to the screen's, in CSS px; `s` scales the picture (points too).
+   */
+  setFraming(dx: number, dy: number, s: number): void {
+    this.framing = { dx, dy, s };
+    this.applyFraming();
+  }
+
+  private applyFraming(): void {
+    const { dx, dy, s } = this.framing;
+    const w = this.width;
+    const h = this.height;
+    if (Math.abs(dx) < 0.05 && Math.abs(dy) < 0.05 && Math.abs(s - 1) < 1e-4) this.camera.clearViewOffset();
+    else this.camera.setViewOffset(w * s, h * s, (w * s) / 2 - (w / 2 + dx), (h * s) / 2 - (h / 2 + dy), w, h);
+    this.uniforms.uPixelScale.value = ((this.height * this.dpr) / (2 * Math.tan(MathUtils.degToRad(FOV / 2)))) * s;
   }
 
   private refit(zoom: number): void {
@@ -206,6 +227,12 @@ export class Stage {
     this.controls.minDistance = this.fitDistance * 0.5;
     this.controls.maxDistance = this.fitDistance * 1.8;
     this.setDistance(this.fitDistance * (Number.isFinite(zoom) && zoom > 0 ? zoom : 1));
+  }
+
+  /** The flower's radius on screen, in CSS px, before any framing. */
+  get flowerScreenRadius(): number {
+    const d = this.camera.position.distanceTo(this.controls.target);
+    return (FLOWER_RADIUS / (d * Math.tan(MathUtils.degToRad(FOV / 2)))) * (this.height / 2);
   }
 
   /** Current distance relative to the fitted one (1 = whole flower framed). */
@@ -295,6 +322,54 @@ export class Stage {
   /** Gradient stops in linear RGB: centre, inner, middle, outer, companion. */
   setColors(stops: readonly (readonly [number, number, number])[]): void {
     stops.forEach((c, i) => this.uniforms.uCol.value[i]?.set(c[0], c[1], c[2]));
+  }
+
+  /**
+   * Draws the current frame at another drawing-buffer size and returns it as
+   * a PNG. Point sizes follow the buffer height (uPixelScale), and the glow
+   * is computed at screen resolution and scaled up, so a 4K image looks like
+   * the screen rather than a field of tiny dots under a thin glow.
+   */
+  snapshot(longSide: number | null, frame: number): Promise<Blob> {
+    const screenW = Math.round(this.width * this.dpr);
+    const screenH = Math.round(this.height * this.dpr);
+    const k = longSide ? longSide / Math.max(screenW, screenH) : 1;
+    const w = Math.round(screenW * k);
+    const h = Math.round(screenH * k);
+    const resized = w !== screenW || h !== screenH;
+    const framing = this.framing;
+    // The image is the flower alone, centred, whatever panel is open.
+    this.framing = { dx: 0, dy: 0, s: 1 };
+    this.applyFraming();
+    if (resized) {
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(w, h, false);
+      this.composer.setPixelRatio(1);
+      this.composer.setSize(w, h);
+      this.bloom.setSize(screenW, screenH);
+      this.uniforms.uPixelScale.value = h / (2 * Math.tan(MathUtils.degToRad(FOV / 2)));
+      this.uniforms.uDpr.value = this.dpr * k;
+      this.final.uniforms.uGrainScale!.value = k;
+    }
+    this.render(frame);
+    // toBlob copies the bitmap now and encodes later, so the screen-size
+    // buffer can be restored straight away.
+    const blob = new Promise<Blob>((resolve, reject) =>
+      this.renderer.domElement.toBlob((b) => (b ? resolve(b) : reject(new Error("The image could not be encoded."))), "image/png"),
+    );
+    this.framing = framing;
+    if (resized) {
+      this.final.uniforms.uGrainScale!.value = 1;
+      this.resize(this.width, this.height);
+    } else this.applyFraming();
+    this.render(frame);
+    return blob;
+  }
+
+  /** The largest image this GPU can draw, in pixels on the long side. */
+  get maxExport(): number {
+    const gl = this.renderer.getContext();
+    return Math.min(this.renderer.capabilities.maxTextureSize, ...(gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array));
   }
 
   render(frame: number): void {

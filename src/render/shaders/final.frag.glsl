@@ -5,6 +5,7 @@ uniform sampler2D tDiffuse;
 uniform float uFrame;
 uniform vec3 uGround;   // display-referred background (sRGB 0..1)
 uniform float uGrain;
+uniform float uGrainScale; // >1 when exporting above screen size, so grain keeps its size
 uniform float uWhite;
 
 varying vec2 vUv;
@@ -36,7 +37,7 @@ void main() {
   vec3 outc = uGround + c * (1.0 - uGround);
 
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  uvec2 px = uvec2(gl_FragCoord.xy);
+  uvec2 px = uvec2(gl_FragCoord.xy / uGrainScale);
   uint f = uint(uFrame);
   float g = (noise(px, f) + noise(px + 7919u, f + 31u)) - 1.0;
   outc += g * uGrain * (1.0 - smoothstep(0.03, 0.4, l));

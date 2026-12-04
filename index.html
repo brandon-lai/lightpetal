@@ -4,16 +4,137 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Lightpetal: a flower made of light</title>
-    <meta name="description" content="A ranunculus drawn in tens of thousands of points of light. It gathers from the dark, opens ring by ring, and keeps shimmering." />
+    <meta name="description" content="A ranunculus drawn in tens of thousands of points of light. It gathers out of the dark, opens ring by ring, and keeps shimmering." />
     <meta name="theme-color" content="#050505" />
     <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="canonical" href="https://lightpetal.vercel.app/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Lightpetal" />
+    <meta property="og:title" content="Lightpetal: a flower made of light" />
+    <meta property="og:description" content="A ranunculus drawn in points of light. It gathers out of the dark, opens ring by ring, and keeps shimmering." />
+    <meta property="og:url" content="https://lightpetal.vercel.app/" />
+    <meta property="og:image" content="https://lightpetal.vercel.app/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A white ranunculus drawn in points of light on a black background, its petals stacked in fine glowing rings around a pale green center." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Lightpetal: a flower made of light" />
+    <meta name="twitter:description" content="A ranunculus drawn in points of light. It gathers out of the dark, opens ring by ring, and keeps shimmering." />
+    <meta name="twitter:image" content="https://lightpetal.vercel.app/og.png" />
+    <meta name="twitter:image:alt" content="A white ranunculus drawn in points of light on a black background, its petals stacked in fine glowing rings around a pale green center." />
     <script>
       document.documentElement.classList.add("js");
     </script>
   </head>
   <body>
-    <canvas id="stage" role="img" aria-label="A white ranunculus drawn in points of light, opening on a dark background"></canvas>
+    <svg class="sprite" aria-hidden="true" focusable="false">
+      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M18 7h2M4 17h2M11 17h9" /><circle cx="15.5" cy="7" r="2.5" /><circle cx="8.5" cy="17" r="2.5" /></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></symbol>
+      <symbol id="i-replay" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9" /><path d="M4.5 4.5V9H9" /></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6.5v11M15 6.5v11" /></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M3.5 16l4.5-4.5 3.5 3.5 3-3 6 6" /><circle cx="15.5" cy="9.5" r="1.25" /></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="M10.5 13.5a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1 1" /><path d="M13.5 10.5a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1-1" /></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3.5v11M8 7.5l4-4 4 4" /><path d="M6.5 11.5h-1v8h13v-8h-1" /></symbol>
+      <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4.5 9V4.5H9M15 4.5h4.5V9M19.5 15v4.5H15M9 19.5H4.5V15" /></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6.5 9.5l5.5 5.5 5.5-5.5" /></symbol>
+      <symbol id="i-tick" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5 9.5-10" /></symbol>
+    </svg>
+
+    <canvas id="stage" role="img" aria-label="A white ranunculus drawn in points of light on a dark background"></canvas>
+
+    <figure class="still">
+      <img src="/still.webp" width="1200" height="1200" alt="A white ranunculus drawn in points of light on a black background, its petals stacked in fine glowing rings around a pale green center." />
+      <figcaption>This flower is drawn live with WebGL2, which this browser has turned off. Here is a still of it.</figcaption>
+    </figure>
+
     <p class="name"><i lang="la">Ranunculus asiaticus</i></p>
+
+    <button class="open" type="button" popovertarget="settings" aria-label="Settings">
+      <svg aria-hidden="true"><use href="#i-sliders" /></svg>
+    </button>
+
+    <section id="settings" class="panel" popover aria-labelledby="settings-title">
+      <div class="panel-head">
+        <h2 id="settings-title">Lightpetal</h2>
+        <button class="btn icon" type="button" popovertarget="settings" popovertargetaction="hide" aria-label="Close settings">
+          <svg aria-hidden="true"><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <p class="hint">Drag to turn the flower, scroll or pinch to come closer, and tap to send a ripple of light through it.<span class="hint-keys"> <kbd>Space</kbd> plays the bloom again.</span></p>
+
+      <fieldset class="group">
+        <legend>Flower</legend>
+        <div class="flowers" data-flowers></div>
+      </fieldset>
+
+      <fieldset class="group">
+        <legend>Look</legend>
+        <div class="chips" data-looks></div>
+      </fieldset>
+
+      <div class="actions">
+        <button class="btn" type="button" data-action="replay"><svg aria-hidden="true"><use href="#i-replay" /></svg>Bloom again</button>
+        <button class="btn" type="button" data-action="pause" aria-pressed="false"><svg aria-hidden="true"><use href="#i-pause" /></svg>Pause motion</button>
+        <button class="btn" type="button" data-action="save"><svg aria-hidden="true"><use href="#i-image" /></svg><span>Save image</span></button>
+        <button class="btn" type="button" data-action="save4k"><svg aria-hidden="true"><use href="#i-image" /></svg><span>Save at 4K</span></button>
+        <button class="btn" type="button" data-action="link"><svg aria-hidden="true"><use href="#i-link" /></svg><span>Copy link</span></button>
+        <button class="btn" type="button" data-action="wallpaper" aria-pressed="false"><svg aria-hidden="true"><use href="#i-expand" /></svg>Wallpaper mode</button>
+      </div>
+
+      <details class="advanced">
+        <summary>Advanced<svg aria-hidden="true"><use href="#i-chevron" /></svg></summary>
+        <div class="fields">
+          <div class="field">
+            <label for="f-count">Particle count</label>
+            <output for="f-count" data-out="count"></output>
+            <input id="f-count" type="range" data-key="count" step="1000" aria-describedby="n-count" />
+            <p class="note" id="n-count"></p>
+          </div>
+          <div class="field">
+            <label for="f-size">Particle size</label>
+            <output for="f-size" data-out="size"></output>
+            <input id="f-size" type="range" data-key="size" step="0.05" />
+          </div>
+          <div class="field">
+            <label for="f-shimmer">Shimmer</label>
+            <output for="f-shimmer" data-out="shimmer"></output>
+            <input id="f-shimmer" type="range" data-key="shimmer" step="0.01" />
+          </div>
+          <div class="field">
+            <label for="f-glow">Glow</label>
+            <output for="f-glow" data-out="glow"></output>
+            <input id="f-glow" type="range" data-key="glow" step="0.01" />
+          </div>
+          <div class="field">
+            <label for="f-duration">Bloom duration</label>
+            <output for="f-duration" data-out="duration"></output>
+            <input id="f-duration" type="range" data-key="duration" step="1" />
+          </div>
+          <div class="field">
+            <label for="f-drift">Drift</label>
+            <output for="f-drift" data-out="drift"></output>
+            <input id="f-drift" type="range" data-key="drift" step="0.01" />
+          </div>
+          <fieldset class="group sub">
+            <legend>After bloom</legend>
+            <div class="rows" data-after></div>
+          </fieldset>
+          <div class="colours">
+            <label class="colour">Center color<input id="f-centre" type="color" /></label>
+            <label class="colour">Edge color<input id="f-edge" type="color" /></label>
+            <button class="btn" type="button" data-action="reset-colours">Reset</button>
+          </div>
+          <label class="check"><input id="f-orbit" type="checkbox" />Auto-orbit</label>
+          <label class="check"><input id="f-companions" type="checkbox" />Astilbe sprays behind the flower</label>
+        </div>
+      </details>
+    </section>
+
+    <p id="announce" class="sr-only" role="status" aria-live="polite"></p>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
