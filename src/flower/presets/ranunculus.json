@@ -1,0 +1,90 @@
+{
+  "id": "ranunculus",
+  "name": "Ranunculus",
+  "binomial": "Ranunculus asiaticus",
+  "petals": {
+    "count": 90,
+    "spiralDegrees": 137.508
+  },
+  "shape": {
+    "rimPolarDegrees": [
+      12,
+      95
+    ],
+    "rimPolarCurve": 0.85,
+    "petalWidthDegrees": [
+      110,
+      64
+    ],
+    "widthCurve": 0.5,
+    "sideDropDegrees": [
+      12,
+      40
+    ],
+    "bandDegrees": [
+      6,
+      11
+    ],
+    "flatten": 0.5,
+    "height": 0,
+    "flare": 0.22
+  },
+  "cupDepth": [
+    0.18,
+    0.04
+  ],
+  "cupCurve": 0.5,
+  "edge": {
+    "ruffle": [
+      0,
+      0.035
+    ],
+    "ruffleWaves": 2,
+    "crepe": 0.6,
+    "noise": 0.08,
+    "jitter": 0.004,
+    "translucency": 0.35
+  },
+  "opening": {
+    "order": "outsideIn",
+    "spread": 0.55,
+    "closedPolarDegrees": [
+      8,
+      48
+    ],
+    "closedRadius": 0.3,
+    "closedHeight": 0.3
+  },
+  "centre": {
+    "type": "closedBud",
+    "petals": 9,
+    "radius": 0.2,
+    "height": 0.47,
+    "rimPolarDegrees": [
+      8,
+      70
+    ],
+    "petalDegrees": 48
+  },
+  "swirls": {
+    "count": 0,
+    "extent": 0,
+    "offset": 0,
+    "tiltDegrees": 0
+  },
+  "motion": {
+    "drift": 1,
+    "breath": 1
+  },
+  "density": {
+    "centre": 0.07,
+    "rim": 0.45,
+    "outer": 0.6
+  },
+  "colors": {
+    "centre": "#E4F0D2",
+    "inner": "#EEF3E2",
+    "middle": "#FBF7EC",
+    "outer": "#F6E4D6"
+  }
+}

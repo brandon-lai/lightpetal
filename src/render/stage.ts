@@ -1,0 +1,309 @@
+// The render stage: one THREE.Points drawn additively into a half-float
+// buffer, Three.js's UnrealBloomPass for the glow, and a final pass for the
+// tone curve, the #050505 ground and film grain.
+
+import {
+  AddEquation,
+  BufferAttribute,
+  BufferGeometry,
+  CustomBlending,
+  GLSL3,
+  MathUtils,
+  OneFactor,
+  PerspectiveCamera,
+  Points,
+  RawShaderMaterial,
+  Scene,
+  Sphere,
+  Spherical,
+  Vector2,
+  Vector3,
+  Vector4,
+  WebGLRenderer,
+} from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import type { FlowerPreset } from "../flower/schema";
+import { COMPANION_COUNT, createSampler, fillCompanions, type Sampler } from "../flower/sampler";
+import { packFlower } from "./flower-uniforms";
+import flowerVert from "./shaders/flower.vert.glsl?raw";
+import flowerFrag from "./shaders/flower.frag.glsl?raw";
+import finalFrag from "./shaders/final.frag.glsl?raw";
+
+const FOV = 30;
+/** The flower's visual radius around the orbit target, in world units. */
+const FLOWER_RADIUS = 1.16;
+export const TARGET = new Vector3(0, 0.2, 0);
+/** Default view: 24 degrees off the flower's axis, like the reference photos. */
+export const DEFAULT_POLAR = MathUtils.degToRad(26);
+
+const FINAL_VERT = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
+export type Uniforms = ReturnType<typeof makeUniforms>;
+
+function makeUniforms() {
+  const v4 = () => new Vector4();
+  const f = { uPet: v4(), uRim: v4(), uSz: v4(), uDrop: v4(), uCup: v4(), uEdge: v4(), uEdge2: v4(), uOpen: v4(), uClosed: v4(), uCentre: v4(), uSwirl: v4(), uMotion: v4() };
+  return {
+    uTime: { value: 0 },
+    uClock: { value: 0 },
+    uGather: { value: 1 },
+    uBloom: { value: 1 },
+    uFade: { value: 0 },
+    uHold: { value: 0 },
+    uDark: { value: 1 },
+    uMoteGlow: { value: 0.55 },
+    uPixelScale: { value: 500 },
+    uSize: { value: 1 },
+    uDrift: { value: 0.3 },
+    uCompanions: { value: 0 },
+    uRayO: { value: new Vector3(0, 0, 50) },
+    uRayD: { value: new Vector3(0, 0, -1) },
+    uPush: { value: 0 },
+    uPushRadius: { value: 0.2 },
+    uRipple: { value: new Vector4(0, 0, 0, -1) },
+    uCamAz: { value: 0 },
+    uShimmer: { value: 0.5 },
+    uShimmerRate: { value: 1 },
+    uSparkle: { value: 1 },
+    uLoopT: { value: 0 },
+    uExposure: { value: 0.5 },
+    // The dome of packed petals that hides the far side: radius, leak.
+    uBody: { value: new Vector4(0.96, 0.1, 0, 0) },
+    uCol: { value: [new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3()] },
+    uPet: { value: f.uPet },
+    uRim: { value: f.uRim },
+    uSz: { value: f.uSz },
+    uDrop: { value: f.uDrop },
+    uCup: { value: f.uCup },
+    uEdge: { value: f.uEdge },
+    uEdge2: { value: f.uEdge2 },
+    uOpen: { value: f.uOpen },
+    uClosed: { value: f.uClosed },
+    uCentre: { value: f.uCentre },
+    uSwirl: { value: f.uSwirl },
+    uMotion: { value: f.uMotion },
+  };
+}
+
+export class Stage {
+  readonly renderer: WebGLRenderer;
+  readonly scene = new Scene();
+  readonly camera = new PerspectiveCamera(FOV, 1, 0.05, 80);
+  readonly controls: OrbitControls;
+  readonly composer: EffectComposer;
+  readonly bloom: UnrealBloomPass;
+  readonly final: ShaderPass;
+  readonly uniforms: Uniforms;
+  readonly material: RawShaderMaterial;
+  private geometry = new BufferGeometry();
+  private readonly points: Points;
+  private data = new Float32Array(0);
+  private sampled = 0;
+  private sampler: Sampler | null = null;
+  private companionsSeed = -1;
+  private count = 0;
+  private companions = false;
+  width = 1;
+  height = 1;
+  dpr = 1;
+  /** Camera distance that frames the whole flower at this aspect ratio. */
+  fitDistance = 6;
+
+  constructor(
+    readonly canvas: HTMLCanvasElement,
+    readonly dprCap = 2,
+  ) {
+    this.renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "high-performance", preserveDrawingBuffer: false });
+    this.renderer.setClearColor(0x000000, 1);
+    this.uniforms = makeUniforms();
+    this.material = new RawShaderMaterial({
+      glslVersion: GLSL3,
+      vertexShader: flowerVert,
+      fragmentShader: flowerFrag,
+      uniforms: this.uniforms,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      blending: CustomBlending,
+      blendEquation: AddEquation,
+      blendSrc: OneFactor,
+      blendDst: OneFactor,
+    });
+    this.points = new Points(this.geometry, this.material);
+    this.points.frustumCulled = false;
+    this.scene.add(this.points);
+
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.target.copy(TARGET);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.06;
+    this.controls.enablePan = false;
+    this.controls.rotateSpeed = 0.55;
+    this.controls.zoomSpeed = 0.7;
+    this.controls.minPolarAngle = MathUtils.degToRad(4);
+    this.controls.maxPolarAngle = MathUtils.degToRad(84);
+    this.controls.autoRotate = true;
+    this.controls.autoRotateSpeed = 0.33;
+
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(new Vector2(256, 256), 0.45, 0.2, 0.5);
+    this.composer.addPass(this.bloom);
+    this.final = new ShaderPass({
+      uniforms: {
+        tDiffuse: { value: null },
+        uFrame: { value: 0 },
+        uGround: { value: new Vector3(5 / 255, 5 / 255, 5 / 255) },
+        uGrain: { value: 0.018 },
+        uWhite: { value: 1 },
+      },
+      vertexShader: FINAL_VERT,
+      fragmentShader: finalFrag,
+    });
+    this.composer.addPass(this.final);
+
+    this.resize();
+    this.setView(0, DEFAULT_POLAR, 1);
+  }
+
+  /** Viewport size in CSS px. */
+  resize(width = window.innerWidth, height = window.innerHeight): void {
+    const zoom = this.zoom;
+    this.width = Math.max(1, width);
+    this.height = Math.max(1, height);
+    this.dpr = Math.min(window.devicePixelRatio || 1, this.dprCap);
+    this.renderer.setPixelRatio(this.dpr);
+    this.renderer.setSize(this.width, this.height, false);
+    this.composer.setPixelRatio(this.dpr);
+    this.composer.setSize(this.width, this.height);
+    this.camera.aspect = this.width / this.height;
+    this.camera.updateProjectionMatrix();
+    this.uniforms.uPixelScale.value = (this.height * this.dpr) / (2 * Math.tan(MathUtils.degToRad(FOV / 2)));
+    this.refit(zoom);
+  }
+
+  private refit(zoom: number): void {
+    const a = this.camera.aspect;
+    const halfV = Math.tan(MathUtils.degToRad(FOV / 2));
+    const halfH = halfV * a;
+    // Fill more of a narrow phone screen than a wide desktop one.
+    const frac = a >= 1 ? 0.7 : MathUtils.lerp(0.7, 0.88, MathUtils.clamp((1 - a) / 0.5, 0, 1));
+    this.fitDistance = FLOWER_RADIUS / (frac * Math.min(halfV, halfH));
+    this.controls.minDistance = this.fitDistance * 0.5;
+    this.controls.maxDistance = this.fitDistance * 1.8;
+    this.setDistance(this.fitDistance * (Number.isFinite(zoom) && zoom > 0 ? zoom : 1));
+  }
+
+  /** Current distance relative to the fitted one (1 = whole flower framed). */
+  get zoom(): number {
+    if (!this.fitDistance) return 1;
+    return this.camera.position.distanceTo(this.controls.target) / this.fitDistance;
+  }
+
+  private setDistance(d: number): void {
+    const off = this.camera.position.clone().sub(this.controls.target);
+    if (off.lengthSq() < 1e-6) off.set(0, 0, 1);
+    off.setLength(d);
+    this.camera.position.copy(this.controls.target).add(off);
+    this.controls.update();
+  }
+
+  /** Azimuth and polar angle (radians) around the flower, and zoom relative to fit. */
+  setView(azimuth: number, polar: number, zoom: number): void {
+    const s = new Spherical(this.fitDistance * zoom, polar, azimuth);
+    this.camera.position.setFromSpherical(s).add(this.controls.target);
+    this.camera.lookAt(this.controls.target);
+    this.controls.update();
+  }
+
+  getView(): { azimuth: number; polar: number; zoom: number } {
+    const s = new Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
+    return { azimuth: s.theta, polar: s.phi, zoom: s.radius / this.fitDistance };
+  }
+
+  /** Loads a flower's particles. Sampling is prefix-stable, so growing the count only appends. */
+  setFlower(preset: FlowerPreset, seed: number, count: number, rotation = 0): void {
+    this.sampler = createSampler(preset, seed);
+    this.sampled = 0;
+    const f = packFlower(preset, rotation);
+    for (const [key, value] of Object.entries(f)) (this.uniforms as Record<string, { value: unknown }>)[key]!.value = value;
+    if (this.companionsSeed !== seed) this.companionsSeed = -1;
+    this.ensure(count, seed);
+    this.setCount(count);
+  }
+
+  private ensure(count: number, seed: number): void {
+    const need = COMPANION_COUNT + count;
+    if (this.data.length < need * 4) {
+      const cap = Math.ceil(need * 1.0);
+      const next = new Float32Array(cap * 4);
+      next.set(this.data.subarray(0, Math.min(this.data.length, next.length)));
+      this.data = next;
+      this.geometry.dispose();
+      this.geometry = new BufferGeometry();
+      this.geometry.setAttribute("position", new BufferAttribute(this.data, 4));
+      this.geometry.boundingSphere = new Sphere(new Vector3(0, 0.4, 0), 60);
+      this.points.geometry = this.geometry;
+      this.companionsSeed = -1;
+    }
+    if (this.companionsSeed !== seed) {
+      fillCompanions(this.data, seed);
+      this.companionsSeed = seed;
+    }
+    if (this.sampler && this.sampled < count) {
+      this.sampler.fill(this.data, this.sampled, count);
+      this.sampled = count;
+    }
+    (this.geometry.getAttribute("position") as BufferAttribute).needsUpdate = true;
+  }
+
+  get particleCount(): number {
+    return this.count;
+  }
+
+  setCount(count: number): void {
+    if (this.sampler) this.ensure(count, this.sampler.seed);
+    this.count = count;
+    this.applyDrawRange();
+  }
+
+  setCompanions(on: boolean): void {
+    this.companions = on;
+    this.uniforms.uCompanions.value = on ? 1 : 0;
+    this.applyDrawRange();
+  }
+
+  private applyDrawRange(): void {
+    if (this.companions) this.geometry.setDrawRange(0, COMPANION_COUNT + this.count);
+    else this.geometry.setDrawRange(COMPANION_COUNT, this.count);
+  }
+
+  /** Gradient stops in linear RGB: centre, inner, middle, outer, companion. */
+  setColors(stops: readonly (readonly [number, number, number])[]): void {
+    stops.forEach((c, i) => this.uniforms.uCol.value[i]?.set(c[0], c[1], c[2]));
+  }
+
+  render(time: number, frame: number): void {
+    this.uniforms.uTime.value = time;
+    this.uniforms.uCamAz.value = Math.atan2(this.camera.position.x - TARGET.x, this.camera.position.z - TARGET.z);
+    this.final.uniforms.uFrame!.value = frame;
+    this.composer.render();
+  }
+
+  dispose(): void {
+    this.controls.dispose();
+    this.geometry.dispose();
+    this.material.dispose();
+    this.composer.dispose();
+    this.renderer.dispose();
+  }
+}
