@@ -46,7 +46,9 @@
       <symbol id="i-tick" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5 9.5-10" /></symbol>
     </svg>
 
-    <canvas id="stage" role="img" aria-label="A white ranunculus drawn in points of light on a dark background"></canvas>
+    <!-- The flower is a Tab stop, so a keyboard can always come back to it: with it
+         focused, Enter sends a ripple and Space plays the bloom again (main.ts). -->
+    <canvas id="stage" tabindex="0" role="img" aria-label="A white ranunculus drawn in points of light on a dark background" aria-keyshortcuts="Enter Space"></canvas>
 
     <figure class="still">
       <img src="/still.webp" width="1200" height="1200" alt="A white ranunculus drawn in points of light on a black background, its petals stacked in fine glowing rings around a pale green center." />
@@ -95,33 +97,33 @@
         <div class="fields">
           <div class="field">
             <label for="f-count">Particle count</label>
-            <output for="f-count" data-out="count"></output>
+            <span class="readout" data-out="count"></span>
             <input id="f-count" type="range" data-key="count" step="1000" aria-describedby="n-count" />
             <p class="note" id="n-count"></p>
           </div>
           <div class="field">
             <label for="f-size">Particle size</label>
-            <output for="f-size" data-out="size"></output>
+            <span class="readout" data-out="size"></span>
             <input id="f-size" type="range" data-key="size" step="0.05" />
           </div>
           <div class="field">
             <label for="f-shimmer">Shimmer</label>
-            <output for="f-shimmer" data-out="shimmer"></output>
+            <span class="readout" data-out="shimmer"></span>
             <input id="f-shimmer" type="range" data-key="shimmer" step="0.01" />
           </div>
           <div class="field">
             <label for="f-glow">Glow</label>
-            <output for="f-glow" data-out="glow"></output>
+            <span class="readout" data-out="glow"></span>
             <input id="f-glow" type="range" data-key="glow" step="0.01" />
           </div>
           <div class="field">
             <label for="f-duration">Bloom duration</label>
-            <output for="f-duration" data-out="duration"></output>
+            <span class="readout" data-out="duration"></span>
             <input id="f-duration" type="range" data-key="duration" step="1" />
           </div>
           <div class="field">
             <label for="f-drift">Drift</label>
-            <output for="f-drift" data-out="drift"></output>
+            <span class="readout" data-out="drift"></span>
             <input id="f-drift" type="range" data-key="drift" step="0.01" />
           </div>
           <fieldset class="group sub">
@@ -137,17 +139,17 @@
             <legend>View</legend>
             <div class="field">
               <label for="f-az">Turn</label>
-              <output for="f-az" data-out-view="az"></output>
+              <span class="readout" data-out-view="az"></span>
               <input id="f-az" type="range" data-view="az" step="1" />
             </div>
             <div class="field">
               <label for="f-el">Tilt</label>
-              <output for="f-el" data-out-view="el"></output>
+              <span class="readout" data-out-view="el"></span>
               <input id="f-el" type="range" data-view="el" step="1" />
             </div>
             <div class="field">
               <label for="f-zoom">Distance</label>
-              <output for="f-zoom" data-out-view="zoom"></output>
+              <span class="readout" data-out-view="zoom"></span>
               <input id="f-zoom" type="range" data-view="zoom" step="0.05" />
             </div>
             <label class="check"><input id="f-orbit" type="checkbox" />Auto-orbit</label>

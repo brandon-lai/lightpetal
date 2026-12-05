@@ -357,12 +357,13 @@ All behaviour is native. The PRD pins Vite, TypeScript and Three.js rather than 
 - **Settings panel:** `<section popover>` opened by a `popovertarget` button. Escape and light dismiss come free, and focus returns to the icon.
 - **Flower, Look and After bloom:** native radio groups (arrow keys move the choice) drawn as rows and chips. The radio stays in the tab order, and `:has(input:focus-visible)` draws the ring on the row.
 - **Advanced:** `<details>`/`<summary>`, with a chevron that rotates 180°.
-- **Sliders:** `<input type=range>` with a `<label>` and a live `<output>`. The particle count has a note that explains device defaults and auto-scaling. Values apply live while dragging; the expensive particle rebuild waits for release.
+- **Sliders:** `<input type=range>` with a `<label>` and a `<span class="readout">` beside it. The readout is plain text, never an `<output>`: that's a live region, which would repeat what the slider's `aria-valuetext` already says, and read out the View values as the camera turns. Negative angles take a true minus (−34°). The particle count has a note that explains device defaults and auto-scaling. Values apply live while dragging; the expensive particle rebuild waits for release.
 - **View (Turn, Tilt, Distance):** the same sliders, so the camera has keyboard, single-tap and screen-reader control (WCAG 2.1.1, 2.5.1 and 2.5.7). Each value reads as words, such as "26 degrees from above". They follow the camera while it auto-orbits and the panel is open, an arrow key steps from where the camera actually is, and moving one turns auto-orbit off, as a drag does.
 - **Colours:** `<input type=color>` in a 44 px well, with a Reset button.
 - **Toggles:** native checkboxes (auto-orbit and the astilbe sprays). Pause motion and Wallpaper mode are `aria-pressed` buttons.
 - **Native controls** take `accent-color: var(--primary)`. The page sets `caret-color`, `::selection` (bud at 30%), thin ivory scrollbars and `color-scheme: dark`.
-- **Focus:** a 2 px bud-200 outline at a 2 px offset that appears instantly.
+- **Focus:** a 2 px bud-200 outline at a 2 px offset that appears instantly. The flower's canvas is a Tab stop as wide as the screen, so its ring sits 2 px inside the edge (`outline-offset: -2px`). A click focuses it without a ring.
+- **The flower** is the first Tab stop: `<canvas tabindex="0" role="img">`, with `aria-keyshortcuts="Enter Space"`. Focus on it is what lets Enter and Space work again after the panel closes.
 
 ## Do's and Don'ts
 

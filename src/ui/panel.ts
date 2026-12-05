@@ -21,7 +21,12 @@ const AFTER_NAMES: Record<AfterBloom, string> = { hold: "Hold", loop: "Loop with
 
 const count = new Intl.NumberFormat("en-US");
 
-/** What each slider's output shows, and what a screen reader hears. */
+/**
+ * What each slider's readout shows, and what a screen reader hears. The
+ * readouts are plain spans, not <output>: an <output> is a live region, which
+ * would say each value a second time and, for the View sliders, read the
+ * turning camera aloud. The slider's aria-valuetext speaks it once.
+ */
 const FORMAT: Record<RangeKey, (v: number) => [shown: string, spoken: string]> = {
   count: (v) => [count.format(v), `${count.format(v)} particles`],
   size: (v) => [v.toFixed(2), v.toFixed(2)],
@@ -31,10 +36,13 @@ const FORMAT: Record<RangeKey, (v: number) => [shown: string, spoken: string]> =
   drift: (v) => [v.toFixed(2), v === 0 ? "0, still" : v === 1 ? "1, windy" : v.toFixed(2)],
 };
 
+/** Shown angles take a true minus sign, not a hyphen. */
+const signed = (v: number) => (v < 0 ? `\u2212${-v}` : String(v));
+
 /** Tilt is measured from straight above; Distance is a multiple of the one that frames the whole flower. */
 const VIEW_FORMAT: Record<ViewKey, (v: number) => [shown: string, spoken: string]> = {
-  az: (v) => [`${v}°`, `${v} degrees`],
-  el: (v) => [`${v}°`, `${v} degrees from above`],
+  az: (v) => [`${signed(v)}°`, `${v} degrees`],
+  el: (v) => [`${signed(v)}°`, `${v} degrees from above`],
   zoom: (v) => [`${v.toFixed(2)}×`, v === 1 ? "1, the whole flower in view" : `${v.toFixed(2)} times the framing distance`],
 };
 
@@ -105,7 +113,7 @@ export function mountPanel(panel: HTMLElement, app: App, actions: PanelActions):
   // ---- sliders: live while dragging; the particle count, which rebuilds
   // buffers, applies on release.
   const ranges = new Map<RangeKey, HTMLInputElement>();
-  const outputs = new Map<RangeKey, HTMLOutputElement>();
+  const outputs = new Map<RangeKey, HTMLElement>();
   let dragging: RangeKey | null = null;
   const showValue = (key: RangeKey, v: number) => {
     const [shown, spoken] = FORMAT[key](v);
@@ -119,7 +127,7 @@ export function mountPanel(panel: HTMLElement, app: App, actions: PanelActions):
     input.min = String(lo);
     input.max = String(hi);
     ranges.set(key, input);
-    outputs.set(key, q<HTMLOutputElement>(`output[data-out="${key}"]`));
+    outputs.set(key, q<HTMLElement>(`[data-out="${key}"]`));
     input.addEventListener("pointerdown", () => (dragging = key));
     input.addEventListener("input", () => {
       const v = Number(input.value);
@@ -179,7 +187,7 @@ export function mountPanel(panel: HTMLElement, app: App, actions: PanelActions):
   // one tap, what dragging and pinching do. Choosing a view stops
   // auto-orbit, so the view is kept in the link.
   const views = new Map<ViewKey, HTMLInputElement>();
-  const viewOutputs = new Map<ViewKey, HTMLOutputElement>();
+  const viewOutputs = new Map<ViewKey, HTMLElement>();
   let viewDragging: ViewKey | null = null;
   const viewNow = (): Record<ViewKey, number> => {
     const v = app.stage.getView();
@@ -200,7 +208,7 @@ export function mountPanel(panel: HTMLElement, app: App, actions: PanelActions):
     input.min = String(lo);
     input.max = String(hi);
     views.set(key, input);
-    viewOutputs.set(key, q<HTMLOutputElement>(`output[data-out-view="${key}"]`));
+    viewOutputs.set(key, q<HTMLElement>(`[data-out-view="${key}"]`));
     input.addEventListener("pointerdown", () => (viewDragging = key));
     // A focused slider stops following the orbit (a value that changes under
     // a screen reader is read out each time), so an arrow key first catches

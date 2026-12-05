@@ -20,7 +20,7 @@ Open the page and wait. There's no landing copy and no button to press.
 - Drag to turn the flower. Scroll or pinch to come closer.
 - Points near the cursor or finger part, then settle back.
 - A tap or click sends a soft ripple of light through the petals.
-- <kbd>Space</kbd> plays the bloom again from the bud, and <kbd>Enter</kbd> sends a ripple out from the heart of the flower.
+- <kbd>Space</kbd> plays the bloom again from the bud, and <kbd>Enter</kbd> sends a ripple out from the heart of the flower. The flower itself is a Tab stop, so both keys work again after a trip through the settings.
 - Without a pointer, the Turn, Tilt and Distance sliders under Advanced → View move the camera.
 
 The flower's name sits bottom left. A settings button sits bottom right; it fades after three idle seconds and returns on pointer movement, touch or keyboard focus. The panel offers:
@@ -165,6 +165,12 @@ Recapturing those fixes on production found two more, fixed after the review:
 - **The no-WebGL still overflowed a landscape phone.** At 844×390 the still stood 720 px tall and pushed the new caption off the screen. Its grid row was a bare `1fr`, which can't shrink below the image, so it's now `minmax(0, 1fr)` and the still fits the space left over.
 - **The action note could appear out of view.** The note sits under Wallpaper mode, and the panel scrolls when Advanced is open or on a phone, so a failed action could write its sentence under the fade or outside the visible part. The production check caught it above the top, with the panel scrolled to Advanced. The note now scrolls just into view, clear of the fade.
 
+A second round checked those fixes and returned "fix" with two findings. Both were fixed, along with two smaller notes. The build skill allows two review rounds, so these four changes were never reviewed again; they were checked by rendering on dev and on production.
+- **<kbd>Enter</kbd> stopped working after the first Tab.** The canvas wasn't focusable, so the settings button was the only Tab stop outside the panel, and Escape returned focus there; the hint still taught Enter. The flower is now a Tab stop (`tabindex="0"`), with its ring drawn 2 px inside the screen edge because the usual outside offset would fall off-screen.
+- **The View readouts were live regions.** They were `<output>` elements, which screen readers treat as `role="status"`, and while the camera auto-orbits they change about twice a second. Every slider readout is now a plain `<span>`: the slider's own `aria-valuetext` already speaks each value, so an `<output>` also said it twice.
+- **Negative angles used a hyphen.** Turn and Tilt now show a true minus sign (−34°). What a screen reader hears is unchanged.
+- **The action note sat 5 px under the panel's top edge** when it scrolled into view. The panel's `scroll-padding` now keeps its 12 px padding at the top too.
+
 ### The PRD's open questions
 
 **Sound: should a soft ambient tone swell with the bloom, off by default?**
@@ -278,6 +284,8 @@ Every case held 60 fps, with requestAnimationFrame at a steady 16.7 ms. The phon
 - Escape closes the panel and leaves wallpaper mode.
 - The settings button returns on keyboard focus.
 - Every pointer gesture has a control that needs no pointer (WCAG 2.1.1, 2.5.1 and 2.5.7). Advanced → View has Turn, Tilt and Distance sliders, which step in whole degrees from wherever the camera is. <kbd>Enter</kbd> sends the ripple. Pointer parting follows a path, so it's exempt.
+- The flower is the first Tab stop, with its ring drawn just inside the screen edge, and it announces its two keys (`aria-keyshortcuts`).
+- Slider values are spoken once, by the slider. The number beside each one is plain text rather than a live region, so the View values don't read out the camera as it turns.
 - A failed action leaves a sentence on screen under the actions, and a screen reader hears it once.
 - The hint under the title matches the pointer: "tap" and "pinch" on a touch screen; "click", "scroll" and the two keys with a mouse.
 

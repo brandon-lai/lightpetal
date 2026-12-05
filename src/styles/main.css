@@ -55,6 +55,12 @@ body {
   touch-action: none;
 }
 
+/* The flower is a Tab stop that fills the screen, so its ring is drawn inside
+   the edge; the usual 2px offset would put it off-screen. */
+#stage:focus-visible {
+  outline-offset: -2px;
+}
+
 /* ---- Without WebGL2: a still of the flower, rendered by Lightpetal ------ */
 
 .still {
@@ -293,7 +299,9 @@ body {
   box-sizing: border-box;
   overflow: auto;
   overscroll-behavior: contain;
-  /* Keyboard focus never scrolls a control in under the cue. */
+  /* Keyboard focus never scrolls a control in under the cue, and anything
+     scrolled into view at the top keeps the panel's own padding. */
+  scroll-padding-block-start: var(--space-3);
   scroll-padding-block-end: var(--fade);
   --fade: calc(2 * var(--space-5));
   --pad-end: var(--space-3);
@@ -628,7 +636,7 @@ body {
   font-size: var(--text-sm);
 }
 
-.field output {
+.field .readout {
   color: var(--text-muted);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
