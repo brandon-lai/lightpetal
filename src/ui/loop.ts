@@ -141,9 +141,10 @@ export async function saveLoop(app: App, format: VideoFormat, button: HTMLButton
   // The panel closed for the recording; whatever happens next is said there,
   // beside the button that tries again.
   const reopen = (note: string | null) => {
-    actionNote(note);
     if (!panel.matches(":popover-open")) panel.showPopover();
     button.focus();
+    // After the panel is open, so the note can scroll into view.
+    actionNote(note);
   };
   try {
     const blob = await record(app, format, controller.signal);

@@ -161,6 +161,10 @@ A reviewer with no history checked the build against the PRD, DESIGN.md and the 
 - **The no-WebGL caption** said the browser had "turned off" WebGL2, which is wrong for a browser that never had it, and offered no way back to the live piece. It now names what to try.
 - **The hint said "tap" to a mouse and "scroll" to a phone,** where a one-finger drag turns the flower. It now matches the pointer.
 
+Recapturing those fixes on production found two more, fixed after the review:
+- **The no-WebGL still overflowed a landscape phone.** At 844×390 the still stood 720 px tall and pushed the new caption off the screen. Its grid row was a bare `1fr`, which can't shrink below the image, so it's now `minmax(0, 1fr)` and the still fits the space left over.
+- **The action note could appear out of view.** The note sits under Wallpaper mode, and the panel scrolls when Advanced is open or on a phone, so a failed action could write its sentence under the fade or outside the visible part. The production check caught it above the top, with the panel scrolled to Advanced. The note now scrolls just into view, clear of the fade.
+
 ### The PRD's open questions
 
 **Sound: should a soft ambient tone swell with the bloom, off by default?**

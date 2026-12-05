@@ -143,6 +143,12 @@ export function actionNote(text: string | null): void {
   if (!note) return;
   note.textContent = text ?? "";
   note.hidden = !text;
+  // A scrolled panel (Advanced open, or the phone sheet) can hold the note out
+  // of view; bring it just into view, clear of the fade (scroll-padding).
+  if (text) {
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    note.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  }
 }
 
 const flashes = new WeakMap<HTMLElement, number>();

@@ -342,7 +342,7 @@ The strings, all in the product's words:
   - "The recording stopped because the page was hidden. Save loop again."
   - "The loop couldn’t be recorded. Save an image instead."
 
-  A failed or stopped Save loop reopens the panel with the note, focus on the button.
+  A failed or stopped Save loop reopens the panel with the note, focus on the button. In a scrolled panel the note scrolls just into view, clear of the fade.
 - **Announcements** go to a polite live region. They're the action note's sentences, plus:
   - "Saved lightpetal-….png"
   - "Link copied. It opens this exact flower."
