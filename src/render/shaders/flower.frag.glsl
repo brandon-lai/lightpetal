@@ -6,10 +6,10 @@ precision highp int;
 
 in float vT;
 in float vLight;
-in float vSoft;
 in float vSeed;
 in float vKind;
 in float vRim;
+in float vTint;
 in float vRipple;
 
 uniform float uClock;
@@ -20,7 +20,7 @@ uniform float uLoopT;       // > 0 while recording a seamless loop
 uniform float uBloom;
 uniform float uGather;
 uniform float uExposure;
-uniform vec3 uCol[5];       // centre, inner, middle, outer, companion (linear)
+uniform vec3 uCol[6];       // centre, inner, middle, outer, companion, foliage (linear)
 
 out vec4 outColor;
 
@@ -58,14 +58,19 @@ void main() {
   vec2 q = gl_PointCoord * 2.0 - 1.0;
   float r2 = dot(q, q);
   if (r2 > 1.0) discard;
-  float sharp = mix(4.2, 2.2, vSoft);
-  float a = (exp(-r2 * sharp) - exp(-sharp)) / (1.0 - exp(-sharp));
+  // Every point is the same crisp dot: a tight Gaussian, clipped to its square.
+  const float SHARP = 4.6;
+  float a = (exp(-r2 * SHARP) - exp(-SHARP)) / (1.0 - exp(-SHARP));
 
   uint s = uint(vSeed * 16777216.0);
 
-  vec3 col = vKind > 1.5 ? uCol[4] : gradient(vT);
+  bool companion = vKind > 1.5 && vKind < 2.5;
+  bool petal = vKind < 1.5 || vKind > 4.5;
+  vec3 col = companion ? uCol[4] : gradient(vT);
   // While closed, the whole bud is green-white.
-  col = mix(uCol[0], col, smoothstep(0.0, 0.35, uBloom) * step(vKind, 1.5) + step(1.5, vKind));
+  if (petal) col = mix(uCol[0], col, smoothstep(0.0, 0.35, uBloom));
+  // Sepals and stem are green; a petal's back greens toward its base.
+  col = mix(col, uCol[5], vTint);
   // Light catching an edge runs a little whiter than the face.
   col = mix(col, vec3(1.0), 0.18 * vRim);
 

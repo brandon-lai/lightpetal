@@ -2,6 +2,8 @@
   "id": "rose",
   "name": "Garden rose",
   "binomial": "Rosa × centifolia",
+  "form": "layered",
+  "scale": 0.9,
   "petals": {
     "count": 70,
     "spiralDegrees": 137.508
@@ -29,8 +31,7 @@
     "height": 0,
     "flare": 0.3,
     "irregularity": 0.5,
-    "twistDegrees": 35,
-    "scale": 0.9
+    "twistDegrees": 35
   },
   "cupDepth": [
     0.24,
@@ -47,6 +48,12 @@
     "noise": 0.15,
     "jitter": 0.003,
     "translucency": 0.45
+  },
+  "underside": {
+    "bowl": 0.8,
+    "baseRadius": 0.1,
+    "tipDegrees": 10,
+    "backsFromDegrees": 85
   },
   "light": {
     "gain": 0.85
@@ -84,15 +91,36 @@
     "drift": 0.9,
     "breath": 1
   },
+  "sepals": {
+    "count": 5,
+    "length": 0.7,
+    "width": 0.22,
+    "angleDegrees": -30,
+    "bendDegrees": -70,
+    "reflex": 1,
+    "lobes": 0.7
+  },
+  "receptacle": {
+    "radius": 0.15,
+    "length": 0.16
+  },
+  "stem": {
+    "radius": 0.06,
+    "length": 3,
+    "lean": 0.15
+  },
   "density": {
     "centre": 0.03,
     "rim": 0.6,
-    "outer": 0.7
+    "outer": 0.7,
+    "back": 0.14,
+    "foliage": 0.07
   },
   "colors": {
     "centre": "#F4B9A0",
     "inner": "#F7C9B2",
     "middle": "#F9D8C6",
-    "outer": "#F8E4D8"
+    "outer": "#F8E4D8",
+    "foliage": "#8EA27C"
   }
 }

@@ -37,9 +37,15 @@ import finalFrag from "./shaders/final.frag.glsl?raw";
 const FOV = 30;
 /** The flower's visual radius around the orbit target, in world units. */
 const FLOWER_RADIUS = 1.16;
-export const TARGET = new Vector3(0, 0.2, 0);
+export const TARGET = new Vector3(0, 0.02, 0);
 /** Default view: 24 degrees off the flower's axis, like the reference photos. */
 export const DEFAULT_POLAR = MathUtils.degToRad(26);
+/** The camera's range from the flower's axis, degrees: a hair short of straight above and below. */
+export const MIN_POLAR = 4;
+export const MAX_POLAR = 176;
+/** While auto-orbiting, the camera dips this far toward the side and back again, once a period. */
+const SWAY = MathUtils.degToRad(34);
+const SWAY_PERIOD = 64;
 /** "A few faint motes of light drift in from the edges." */
 const MOTES = 160;
 /** The particle count the point sizes are tuned at: the desktop default. */
@@ -56,7 +62,7 @@ export type Uniforms = ReturnType<typeof makeUniforms>;
 
 function makeUniforms() {
   const v4 = () => new Vector4();
-  const f = { uPet: v4(), uRim: v4(), uSz: v4(), uDrop: v4(), uCup: v4(), uEdge: v4(), uEdge2: v4(), uOpen: v4(), uClosed: v4(), uCentre: v4(), uSwirl: v4(), uMotion: v4(), uShape2: v4() };
+  const f = { uPet: v4(), uRim: v4(), uSz: v4(), uDrop: v4(), uCup: v4(), uEdge: v4(), uEdge2: v4(), uOpen: v4(), uClosed: v4(), uCentre: v4(), uSwirl: v4(), uMotion: v4(), uShape2: v4(), uBack: v4(), uSepal: v4(), uSepal2: v4(), uStem: v4(), uRecept: v4() };
   return {
     uClock: { value: 0 },
     uGather: { value: 1 },
@@ -84,8 +90,9 @@ function makeUniforms() {
     uLoopT: { value: 0 },
     uExposure: { value: 0.5 },
     // The dome of packed petals that hides the far side: radius, leak.
-    uBody: { value: new Vector4(0.96, 0.1, 0, 0) },
-    uCol: { value: [new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3()] },
+    uBody: { value: new Vector4(0.96, 0.015, 0, 0) },
+    uCol: { value: [new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3()] },
+    uForm: { value: 0 },
     uPet: { value: f.uPet },
     uRim: { value: f.uRim },
     uSz: { value: f.uSz },
@@ -99,6 +106,11 @@ function makeUniforms() {
     uSwirl: { value: f.uSwirl },
     uMotion: { value: f.uMotion },
     uShape2: { value: f.uShape2 },
+    uBack: { value: f.uBack },
+    uSepal: { value: f.uSepal },
+    uSepal2: { value: f.uSepal2 },
+    uStem: { value: f.uStem },
+    uRecept: { value: f.uRecept },
     uFrame: { value: 1 },
   };
 }
@@ -119,6 +131,8 @@ export class Stage {
   private data = new Float32Array(0);
   private sampled = 0;
   private sampler: Sampler | null = null;
+  private swayPhase = 0;
+  private swayOffset = 0;
   private companionsSeed = -1;
   private count = 0;
   private companions = false;
@@ -160,14 +174,19 @@ export class Stage {
     this.controls.enablePan = false;
     this.controls.rotateSpeed = 0.55;
     this.controls.zoomSpeed = 0.7;
-    this.controls.minPolarAngle = MathUtils.degToRad(4);
-    this.controls.maxPolarAngle = MathUtils.degToRad(84);
+    // All the way round: over the top, past the side and underneath.
+    this.controls.minPolarAngle = MathUtils.degToRad(MIN_POLAR);
+    this.controls.maxPolarAngle = MathUtils.degToRad(MAX_POLAR);
     this.controls.autoRotate = true;
     this.controls.autoRotateSpeed = 0.33;
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new Vector2(256, 256), 0.45, 0.2, 0.5);
+    this.bloom = new UnrealBloomPass(new Vector2(256, 256), 0.45, 0, 0.5);
+    // A tight glow: the finest blur levels carry it and the coarse ones, which
+    // spread a haze round the whole flower, are left out, so every bright
+    // point keeps a crisp glint.
+    (this.bloom.compositeMaterial.uniforms as Record<string, { value: unknown }>).bloomFactors!.value = [1, 0.55, 0.18, 0.04, 0];
     this.brightPass = boxBrightPass(this.bloom);
     this.composer.addPass(this.bloom);
     this.final = new ShaderPass({
@@ -258,8 +277,29 @@ export class Stage {
     this.controls.update();
   }
 
+  /**
+   * While auto-orbiting, the camera also dips slowly from its tilt toward the
+   * side and back, so the flower shows its depth: the bowl of petal backs,
+   * the sepals and the stem. The dip is measured from wherever the visitor
+   * left the tilt, and always heads for the side, so it never runs into the
+   * limits and a drag mid-dip is kept.
+   */
+  sway(dt: number): void {
+    if (!this.controls.autoRotate || dt <= 0) return;
+    const off = this.camera.position.clone().sub(this.controls.target);
+    const s = new Spherical().setFromVector3(off);
+    const base = s.phi - this.swayOffset;
+    this.swayPhase = (this.swayPhase + (dt * 2 * Math.PI) / SWAY_PERIOD) % (2 * Math.PI);
+    this.swayOffset = Math.sign(Math.PI / 2 - base || 1) * SWAY * 0.5 * (1 - Math.cos(this.swayPhase));
+    s.phi = MathUtils.clamp(base + this.swayOffset, MathUtils.degToRad(MIN_POLAR), MathUtils.degToRad(MAX_POLAR));
+    this.camera.position.setFromSpherical(s).add(this.controls.target);
+  }
+
   /** Azimuth and polar angle (radians) around the flower, and zoom relative to fit. */
   setView(azimuth: number, polar: number, zoom: number): void {
+    // A view that is set is where the camera rests; any dip starts from it.
+    this.swayPhase = 0;
+    this.swayOffset = 0;
     // Drop the momentum a drag or the auto-orbit leaves in the damped
     // controls first (OrbitControls applies it in full and clears it when
     // damping is off), or the camera glides on past the view it was given.
@@ -344,7 +384,7 @@ export class Stage {
     else this.geometry.setDrawRange(COMPANION_COUNT, this.count);
   }
 
-  /** Gradient stops in linear RGB: centre, inner, middle, outer, companion. */
+  /** Gradient stops in linear RGB: centre, inner, middle, outer, companion, foliage. */
   setColors(stops: readonly (readonly [number, number, number])[]): void {
     stops.forEach((c, i) => this.uniforms.uCol.value[i]?.set(c[0], c[1], c[2]));
   }

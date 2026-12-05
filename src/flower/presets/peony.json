@@ -2,6 +2,8 @@
   "id": "peony",
   "name": "Peony",
   "binomial": "Paeonia lactiflora",
+  "form": "layered",
+  "scale": 0.9,
   "petals": {
     "count": 64,
     "spiralDegrees": 137.508
@@ -29,8 +31,7 @@
     "height": 0.02,
     "flare": 0.3,
     "irregularity": 0.85,
-    "twistDegrees": 0,
-    "scale": 0.9
+    "twistDegrees": 0
   },
   "cupDepth": [
     0.22,
@@ -47,6 +48,12 @@
     "noise": 0.6,
     "jitter": 0.01,
     "translucency": 0.5
+  },
+  "underside": {
+    "bowl": 0.7,
+    "baseRadius": 0.12,
+    "tipDegrees": 12,
+    "backsFromDegrees": 85
   },
   "light": {
     "gain": 1
@@ -84,15 +91,36 @@
     "drift": 1.8,
     "breath": 1.2
   },
+  "sepals": {
+    "count": 5,
+    "length": 0.5,
+    "width": 0.7,
+    "angleDegrees": 30,
+    "bendDegrees": -30,
+    "reflex": 0.15,
+    "lobes": 0
+  },
+  "receptacle": {
+    "radius": 0.13,
+    "length": 0.08
+  },
+  "stem": {
+    "radius": 0.08,
+    "length": 3,
+    "lean": -0.1
+  },
   "density": {
     "centre": 0.06,
     "rim": 0.4,
-    "outer": 0.8
+    "outer": 0.8,
+    "back": 0.14,
+    "foliage": 0.06
   },
   "colors": {
     "centre": "#EBA9B5",
     "inner": "#F0BAC3",
     "middle": "#F5CDD2",
-    "outer": "#F8DCDD"
+    "outer": "#F8DCDD",
+    "foliage": "#93A57E"
   }
 }

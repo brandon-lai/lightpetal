@@ -13,7 +13,7 @@ const MOVE_HOLD_MS = 140;
 const ATTACK_S = 0.08;
 const RELEASE_S = 0.9;
 /** Stand-in for the flower's body, for placing a ripple. */
-const HIT = new Sphere(TARGET.clone().setY(0.25), 0.95);
+const HIT = new Sphere(TARGET.clone().setY(-0.08), 1.02);
 
 export class PointerField {
   /** 0..1 strength of the parting, eased. */

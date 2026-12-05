@@ -47,7 +47,7 @@ export const RANGES = {
   duration: [5, 120],
   drift: [0, 1],
   az: [-180, 180],
-  el: [4, 84],
+  el: [4, 176],
   zoom: [0.5, 1.8],
 } as const;
 

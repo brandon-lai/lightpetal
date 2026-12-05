@@ -9,9 +9,12 @@
 //
 // Edge-weighted: about half the particles sit on petal rims, so each ring
 // reads as a line of light (the PRD's key decision), and the rest fill the
-// visible band of each petal and the closed centre.
+// visible band of each petal and the closed centre. A share goes underneath:
+// the backs of the outer petals, drawn only where no petal further out hides
+// them, and the sepals, receptacle and stem, so the flower is whole from any
+// side.
 
-import { rand } from "./hash";
+import { lowbias32, rand } from "./hash";
 import type { FlowerPreset } from "./schema";
 
 /** Astilbe particles, stored ahead of the flower so the flower stays a prefix. */
@@ -51,6 +54,88 @@ export function petalInfo(p: FlowerPreset): PetalInfo[] {
     out.push({ t, rimLength, bandArea });
   }
   return out;
+}
+
+/** petalHash() in flower.vert.glsl: a fixed random number per petal. */
+export function petalHash(k: number, salt: number): number {
+  return lowbias32((Math.imul(k, 747796405) + 7) ^ Math.imul(salt, 0x9e3779b9)) / 4294967296;
+}
+
+/**
+ * The outer petals' backs at full bloom, mirroring backWeight(), backPoint()
+ * and backCover() in flower.vert.glsl, so points go only where a back shows.
+ */
+export function backModel(p: FlowerPreset) {
+  const n = p.petals.count;
+  const nC = p.centre.type === "none" ? 0 : p.centre.petals;
+  const irr = p.shape.irregularity;
+  const spiral = p.petals.spiralDegrees * D2R;
+  const lerp = (pair: [number, number], t: number) => (pair[0] + (pair[1] - pair[0]) * t) * D2R;
+  const ringT = (k: number) => Math.min(1, Math.max(0, (k - nC) / Math.max(n - nC - 1, 1)));
+  const phi = (k: number) => k * spiral + irr * (petalHash(k, 1) - 0.5) * 0.5;
+  const halfW = (k: number, t: number) => 0.5 * lerp(p.shape.petalWidthDegrees, Math.pow(t, p.shape.widthCurve)) * (1 + irr * (petalHash(k, 2) - 0.5) * 0.6);
+  const rimPolar = (k: number, t: number) => lerp(p.shape.rimPolarDegrees, Math.pow(t, p.shape.rimPolarCurve)) + irr * (petalHash(k, 3) - 0.5) * 0.25;
+  const open = (t: number) => p.opening.innerReach + (1 - p.opening.innerReach) * smoothstep(0, 1, t);
+  const th0 = (k: number) => {
+    const t = ringT(k);
+    const closed = lerp(p.opening.closedPolarDegrees, t);
+    return closed + (rimPolar(k, t) - closed) * open(t);
+  };
+  const narrow = (w: number) => 1 - 0.55 * w * w;
+  const from = p.underside.backsFromDegrees * D2R;
+  const weight = (k: number) => smoothstep(from - 0.17, from, rimPolar(k, ringT(k)));
+  const R = 1 + p.shape.flare;
+  const baseTh = Math.PI - Math.asin(Math.min(Math.max(p.underside.baseRadius / R, 0), 0.9));
+  const tip = p.underside.tipDegrees * D2R;
+  const wrap = (a: number) => a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
+  const FIB = [1, 2, 3, 5, 8, 13, 21, 34];
+  return {
+    weight,
+    /** Rough back area of petal k, for choosing petals. */
+    area(k: number): number {
+      const t = ringT(k);
+      return halfW(k, t) * Math.max(baseTh - th0(k), 0.05) * (1 + p.shape.flare * smoothstep(0.6, 1, t));
+    },
+    /** How much of the back of petal k at (u, w) a petal further out hides. */
+    cover(k: number, u: number, w: number): number {
+      const t = ringT(k);
+      const top = th0(k);
+      const au = Math.min(Math.abs(u), 1);
+      const side = 1 - Math.sqrt(Math.max(1 - au * au, 0));
+      const th = top + tip * side + (baseTh - top - tip * side) * w;
+      const ph = phi(k) + u * halfW(k, t) * narrow(w);
+      let cover = 0;
+      for (const f of FIB) {
+        const j = k + f;
+        if (j > n - 0.5) break;
+        const tj = ringT(j);
+        const topJ = th0(j);
+        const wj = Math.min(1, Math.max(0, (th - topJ) / Math.max(baseTh - topJ, 0.05)));
+        const uj = wrap(ph - phi(j)) / (halfW(j, tj) * narrow(wj));
+        cover = Math.max(cover, 1 - smoothstep(0.85, 1, Math.abs(uj)));
+      }
+      return cover;
+    },
+  };
+}
+
+/** Inverts the CDF of f on [0, 1], so a uniform r maps to x with density proportional to f(x). */
+function sampler1d(f: (x: number) => number, bins = 128): (r: number) => number {
+  const c = new Float64Array(bins + 1);
+  for (let b = 0; b < bins; b++) c[b + 1] = c[b]! + Math.max(f((b + 0.5) / bins), 0);
+  const total = c[bins]!;
+  return (r) => {
+    const target = r * total;
+    let lo = 0;
+    let hi = bins;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (c[mid]! <= target) lo = mid;
+      else hi = mid;
+    }
+    const span = c[lo + 1]! - c[lo]!;
+    return (lo + (span > 0 ? (target - c[lo]!) / span : 0.5)) / bins;
+  };
 }
 
 function smoothstep(a: number, b: number, x: number): number {
@@ -97,6 +182,18 @@ export function createSampler(p: FlowerPreset, seed: number): Sampler {
   const rimShare = p.density.rim;
   const crepe = p.edge.crepe;
 
+  const back = backModel(p);
+  const backPetals: number[] = [];
+  for (let k = nC; k < p.petals.count; k++) if (back.weight(k) > 0.01) backPetals.push(k);
+  const backCdf = cdf(backPetals.map((k) => back.weight(k) * back.area(k)));
+  const foliageShare = p.density.foliage;
+  const backShare = backPetals.length > 0 ? p.density.back : 0;
+  const frontFrom = centreShare + foliageShare + backShare;
+  // The stem fades as it falls away, so its points thin out with it.
+  const stemV = sampler1d((v) => 0.12 + Math.exp(-v * p.stem.length * 0.7));
+  // A sepal is widest a little below its middle.
+  const sepalV = sampler1d((v) => Math.pow(Math.max(Math.sin(Math.PI * Math.pow(v, 0.65)), 0), 0.9) + 0.04);
+
   return {
     preset: p,
     seed,
@@ -113,7 +210,60 @@ export function createSampler(p: FlowerPreset, seed: number): Sampler {
           // The closed centre: dense, small points, edges a little favoured.
           k = Math.min(nC - 1, Math.floor(r1 * nC));
           v = r3 < 0.45 ? r3 * r3 * 0.09 : (r3 - 0.45) / 0.55;
-        } else if (r0 < centreShare + (1 - centreShare) * rimShare) {
+        } else if (r0 < centreShare + foliageShare) {
+          const part = (r0 - centreShare) / foliageShare;
+          const mode = rand(seed, i, 4);
+          if (part < 0.55) {
+            // A sepal: its outline, its midrib and a stipple between.
+            k = -2 - Math.min(p.sepals.count - 1, Math.floor(r1 * p.sepals.count));
+            if (mode < 0.35) {
+              u = (u < 0 ? -1 : 1) * (0.97 + 0.03 * rand(seed, i, 5));
+              v = r3;
+            } else {
+              if (mode < 0.5) u = (rand(seed, i, 5) - 0.5) * 0.04;
+              v = sepalV(r3);
+            }
+          } else if (part < 0.9) {
+            // The stem: eight ribs and a stipple between.
+            k = -60;
+            if (mode < 0.45) u = Math.round(r1 * 8) / 4 - 1 + (rand(seed, i, 5) - 0.5) * 0.012;
+            v = stemV(r3);
+          } else {
+            k = -61;
+            v = r3;
+          }
+        } else if (r0 < frontFrom) {
+          // The back of an outer petal: its outline, a few veins and a
+          // stipple thinning toward the base. A point a petal further out
+          // would hide is placed again, up to seven times.
+          const mode = rand(seed, i, 4);
+          let pk = r1;
+          let w = r3;
+          k = backPetals[0]!;
+          for (let a = 0; a < 8; a++) {
+            if (a > 0) {
+              pk = rand(seed, i, 6 + a * 4);
+              u = rand(seed, i, 7 + a * 4) * 2 - 1;
+              w = rand(seed, i, 8 + a * 4);
+            }
+            const jit = rand(seed, i, 9 + a * 4);
+            k = backPetals[pick(backCdf, pk)]!;
+            if (mode < 0.12) {
+              // The tip.
+              w *= 0.012;
+            } else if (mode < 0.3) {
+              u = (u < 0 ? -1 : 1) * (0.97 + 0.03 * jit);
+            } else if (mode < 0.42) {
+              // Five veins, 0.3 apart.
+              u = (Math.min(4, Math.floor((u + 1) * 2.5)) - 2) * 0.3 + (jit - 0.5) * 0.02;
+              w = 1 - Math.sqrt(1 - w);
+            } else {
+              w = 1 - Math.sqrt(1 - w);
+            }
+            if (back.cover(k, u, w) < 0.5) break;
+          }
+          v = -1 - w;
+        } else if (r0 < frontFrom + (1 - frontFrom) * rimShare) {
           const j = pick(rimCdf, r1);
           k = nC + j;
           // A crisp line: a thin strip right at the rim.

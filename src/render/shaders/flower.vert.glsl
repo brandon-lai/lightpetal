@@ -1,6 +1,6 @@
 // Lightpetal flower vertex shader.
 //
-// Every particle carries only (petal, u, v, seed). Its position is rebuilt
+// Every particle carries only (part, u, v, seed). Its position is rebuilt
 // here each frame from the flower preset uniforms and one bloom value, so the
 // whole life of the flower (motes, bud, opening, holding, fading) runs on the
 // GPU.
@@ -10,12 +10,23 @@
 // sampled, because the rest lies under the petals nearer the centre. The rim
 // is lifted off the dome (the cup), so each rim stands proud of the petal
 // beneath it, and that petal's deep, dim band reads as the crease under the
-// edge. Method notes and sources are in CREDITS.md.
+// edge. The outer petals also have backs: rounded tongues that run from the
+// rim down round a bowl to the receptacle, so the flower is closed underneath
+// and reads as a solid thing from any side. Below hang the sepals, the
+// receptacle and the stem. Method notes and sources are in CREDITS.md.
 
 precision highp float;
 precision highp int;
 
-in vec4 position; // x: petal index (-1 = companion), y: u in [-1, 1], z: v in [0, 1], w: seed in [0, 1)
+// x: the part (below), y: u, z: v, w: seed in [0, 1)
+//   x >= 0      petal x (the innermost uPet.z make the centre). v in [0, 1] runs
+//               over its front from the rim inward; v < -0.5 is its back, with
+//               w = -v - 1 running from the rim (0) to the base (1).
+//   x = -1      a companion astilbe point
+//   x = -2 - i  sepal i
+//   x = -60     the stem
+//   x = -61     the receptacle
+in vec4 position;
 
 uniform mat4 modelViewMatrix;
 uniform mat4 projectionMatrix;
@@ -58,16 +69,21 @@ uniform vec4 uCentre;  // centre height, centre polar inner, outer (rad), centre
 uniform vec4 uSwirl;   // count, extent (0..1 of rings), offset, tilt (rad)
 uniform vec4 uMotion;  // drift scale, breath scale, unused, unused
 uniform vec4 uShape2;  // swirl scale, irregularity, twist (rad), inner reach
-uniform float uFrame;   // the preset's overall scale (shape.scale); 1 = the ranunculus
+uniform vec4 uBack;    // bowl depth, base radius, tip rounding (rad), backs-from polar (rad)
+uniform vec4 uSepal;   // count, length, width, angle (rad)
+uniform vec4 uSepal2;  // bend (rad), reflex, lobes, unused
+uniform vec4 uStem;    // radius, length, lean, unused
+uniform vec4 uRecept;  // receptacle radius, half height, unused, unused
+uniform float uFrame;   // the preset's overall scale; 1 = the ranunculus
 uniform vec4 uBody;    // body radius (of the dome), light leaking through it, 0, 0
 uniform vec3 cameraPosition;
 
 out float vT;        // 0 = centre .. 1 = outermost edge (colour gradient coordinate)
 out float vLight;    // geometric brightness before shimmer
-out float vSoft;     // 0 crisp .. 1 soft
 out float vSeed;
-out float vKind;     // 0 petal, 1 centre, 2 companion, 3 mote
-out float vRim;      // 1 on the rim line, 0 deep in the face
+out float vKind;     // 0 petal front, 1 centre, 2 companion, 4 sepal or stem, 5 petal back
+out float vRim;      // 1 on an edge line, 0 deep in a face
+out float vTint;     // 0 the petal gradient .. 1 the foliage green
 out float vRipple;
 
 const float PI = 3.14159265359;
@@ -193,23 +209,75 @@ vec2 coverAt(float k, float th, float phi) {
   return vec2(cover, gap);
 }
 
-// The flower's body: the packed inner petals form a dome that light from
-// behind cannot cross, so a point whose line of sight to the camera runs
-// through that dome is hidden, all but the little light a thin petal lets
-// through. Without this, rings on the far side of the dome stack up into a
-// bright limb and the flower reads as a glowing ball.
-// Takes the point and the camera in the flower's own (unscaled) space.
-float bodyOcclusion(vec3 p, vec3 cam) {
+// Where the flower meets its stem. The backs of the outer petals close the
+// flower underneath into a bowl, flatter than a sphere once open, which ends
+// in a small ring on the receptacle; the sepals and the stem hang from there.
+// A closed bud is round, and the receptacle sits under it.
+struct Base {
+  float o;    // how far the outermost ring has opened
+  float R;    // the bowl's radius (the outermost petals')
+  float dep;  // the bowl's depth as a share of R
+  float y;    // height of the bowl's rim (the dome's equator)
+  float r;    // radius of the ring where the petals meet underneath
+  float th;   // polar angle of that ring on the bowl
+  float yRec; // height of that ring
+};
+
+Base baseState() {
+  Base b;
+  b.o = petalOpen(1.0);
+  b.R = mix(uClosed.x, 1.0, b.o) * (1.0 + uSz.w * b.o);
+  b.dep = mix(1.0, uBack.x, b.o);
+  b.y = mix(uClosed.y, uCup.w, b.o);
+  b.r = uBack.y * mix(0.45, 1.0, b.o);
+  b.th = PI - asin(clamp(b.r / b.R, 0.0, 0.9));
+  b.yRec = b.y + b.R * cos(b.th) * b.dep;
+  return b;
+}
+
+// Length of the part of the segment p -> p + d that lies inside the half of
+// the ellipsoid (centre c, radii r) above (side 1) or below (side -1) c.
+float chord(vec3 p, vec3 d, vec3 c, vec3 r, float side) {
+  vec3 q = (p - c) / r;
+  vec3 e = d / r;
+  float A = dot(e, e);
+  float B = dot(q, e);
+  float C = dot(q, q) - 1.0;
+  float disc = B * B - A * C;
+  if (disc <= 0.0) return 0.0;
+  float h = sqrt(disc);
+  float s0 = max((-B - h) / A, 0.0);
+  float s1 = min((-B + h) / A, 1.0);
+  // Clip to the half: q.y + s * e.y on the chosen side of 0.
+  float ey = e.y * side;
+  float qy = q.y * side;
+  if (abs(ey) < 1e-6) {
+    if (qy < 0.0) return 0.0;
+  } else if (ey > 0.0) s0 = max(s0, -qy / ey);
+  else s1 = min(s1, -qy / ey);
+  return max(s1 - s0, 0.0) * length(d);
+}
+
+// The flower's body: the packed petals form a solid that light from behind
+// cannot cross, so a point whose line of sight to the camera runs through it
+// is hidden, all but the little light a thin petal lets through. The body is
+// the dome above the equator and the bowl below it, each half an ellipsoid,
+// a little inside the petals; the longer the sight line runs through it, the
+// darker the point. `shrink` pulls the body in for points that sit inside its
+// top (the centre). Takes the point and the camera in the flower's own
+// (unscaled) space.
+float bodyOcclusion(vec3 p, vec3 cam, float shrink) {
   float o = ringOpen(0.5);
-  float a = uBody.x * mix(uClosed.x, 1.0, o);
-  float b = a * mix(1.0, uRim.w, o);
-  vec3 sc = vec3(1.0 / a, 1.0 / b, 1.0 / a);
-  vec3 q = (p - vec3(0.0, mix(uClosed.y, uCup.w, o), 0.0)) * sc;
-  vec3 d = (cam - p) * sc;
-  float s = -dot(q, d) / dot(d, d);
-  if (s <= 0.0) return 0.0;
-  float m = length(q + d * min(s, 1.0));
-  return 1.0 - smoothstep(0.86, 1.0, m);
+  Base b = baseState();
+  float a = uBody.x * mix(uClosed.x, 1.0, o) * shrink;
+  float top = a * mix(1.0, uRim.w, o);
+  // The bowl reaches out under the flared outer petals.
+  float aLow = uBody.x * b.R * shrink;
+  float bottom = aLow * b.dep;
+  vec3 c = vec3(0.0, mix(uClosed.y, uCup.w, o), 0.0);
+  vec3 d = cam - p;
+  float len = chord(p, d, c, vec3(a, top, a), 1.0) + chord(p, d, c, vec3(aLow, bottom, aLow), -1.0);
+  return 1.0 - exp(-len * 14.0);
 }
 
 // Position on petal k at (u, v) for opening o. Returns the normal in n, the
@@ -322,6 +390,130 @@ vec3 centrePoint(float k, float u, float v, uint s, out vec3 n, out float rim) {
   n = normalize(dir + tang * 0.25 * q);
   rim = 1.0 - smoothstep(0.0, 0.1, v);
   return p;
+}
+
+// ---- Underneath ------------------------------------------------------------
+
+// How much of petal k shows from behind: none for the inner petals, whose
+// backs lie inside the flower, all for the outer ones.
+float backWeight(float k) {
+  return smoothstep(uBack.w - 0.17, uBack.w, petalRimPolar(k, ringT(k)));
+}
+
+// Seen from behind, a petal narrows a little from its tip to its base; the
+// bowl itself narrows to the receptacle, which does the rest.
+float backNarrow(float w) {
+  return mix(1.0, 0.45, w * w);
+}
+
+// How much of the back of petal k at (th, phi) lies under a petal further
+// out. From outside, the outermost petals are on top, and a petal further
+// out hides this back wherever it spans the same azimuth: above its rim with
+// its front, below it with its back. The petals that overlap k are k plus a
+// Fibonacci number, as in coverAt().
+float backCover(float k, float th, float phi, Base b) {
+  float cover = 0.0;
+  for (int f = 0; f < 8; f++) {
+    float j = k + float(f == 0 ? 1 : f == 1 ? 2 : f == 2 ? 3 : f == 3 ? 5 : f == 4 ? 8 : f == 5 ? 13 : f == 6 ? 21 : 34);
+    if (j > uPet.x - 0.5) break;
+    float tj = ringT(j);
+    float th0 = mix(mix(uOpen.z, uOpen.w, tj), petalRimPolar(j, tj), petalOpen(tj));
+    float wj = clamp((th - th0) / max(b.th - th0, 0.05), 0.0, 1.0);
+    float d = mod(phi - petalPhi(j) + PI, TAU) - PI;
+    float uj = d / (petalHalfWidth(j, tj) * backNarrow(wj));
+    cover = max(cover, 1.0 - smoothstep(0.85, 1.0, abs(uj)));
+  }
+  return cover;
+}
+
+// The back of petal k at (u, w), w from the rim (0) down to the base (1). Its
+// tip is the rim's middle, rounded off toward the sides by uBack.z, and it
+// runs down round the bowl to the ring on the receptacle. Returns the normal
+// in n, the ring position in t, the outline weight in edge and, in cover,
+// how much a petal further out hides it.
+vec3 backPoint(float k, float u, float w, Base b, out vec3 n, out float t, out float edge, out float cover) {
+  t = ringT(k);
+  float o = petalOpen(t);
+  float phi0 = petalPhi(k);
+  float th0 = mix(mix(uOpen.z, uOpen.w, t), petalRimPolar(k, t), o);
+  float halfW = petalHalfWidth(k, t);
+  float au = min(abs(u), 1.0);
+  float side = 1.0 - sqrt(max(1.0 - au * au, 0.0));
+  float th = mix(th0 + uBack.z * mix(0.4, 1.0, o) * side, b.th, w);
+  float ph = phi0 + u * halfW * backNarrow(w);
+  // From the rim's radius at the tip to the bowl's further down.
+  float Rk = mix(uClosed.x, 1.0, o) * (1.0 + uSz.w * smoothstep(0.6, 1.0, t) * o);
+  float cupT = mix(uCup.x, uCup.y, pow(t, uCup.z)) * mix(0.3, 1.0, o);
+  float m = smoothstep(0.0, 0.7, w);
+  float R = mix(Rk * (1.0 + cupT * (1.0 - 0.55 * side)), b.R, m);
+  vec3 dir = sph(th, ph);
+  float flatK = mix(1.0, uRim.w, o);
+  float dep = dir.y > 0.0 ? flatK : mix(flatK, b.dep, m);
+  vec3 p = dir * R;
+  p.y = p.y * dep + mix(mix(uClosed.y, uCup.w, o), b.y, m);
+  // Convex across its width as well as down its length.
+  vec3 ePh = vec3(-sin(ph), 0.0, cos(ph));
+  n = normalize(vec3(dir.x, dir.y / max(dep, 0.2), dir.z) + ePh * u * 0.35);
+  edge = max(1.0 - smoothstep(0.0, 0.035, w), smoothstep(0.9, 0.99, au));
+  cover = backCover(k, th, ph, b);
+  return p;
+}
+
+// Sepal i at (u, v): v runs from the receptacle (0) to the tip (1), u across.
+// A sepal wraps the bud, then (by uSepal2.y) peels away as the flower opens;
+// free, its midrib leaves at uSepal.w and turns steadily by uSepal2.x, so it
+// is an arc. Returns the normal in n and the outline weight in edge.
+vec3 sepalPoint(float i, float u, float v, Base b, out vec3 n, out float edge) {
+  uint si = uint(i) + 911u;
+  float az = (i + 0.5) * TAU / max(uSepal.x, 1.0) + uPet.w + 0.3 + (hash(si, 3u) - 0.5) * 0.4;
+  vec3 radial = vec3(cos(az), 0.0, sin(az));
+  vec3 tang = vec3(-sin(az), 0.0, cos(az));
+  float L = uSepal.y * mix(0.7, 1.0, b.o) * (0.88 + 0.24 * hash(si, 5u));
+  float au = min(abs(u), 1.0);
+  float hw = 0.5 * uSepal.z * L * pow(max(sin(PI * pow(v, 0.65)), 0.0), 0.9);
+  // Free.
+  float a0 = uSepal.w + (hash(si, 7u) - 0.5) * 0.25;
+  float beta = uSepal2.x;
+  float a = a0 + beta * v;
+  float dr = abs(beta) > 1e-3 ? L * (sin(a) - sin(a0)) / beta : L * v * cos(a0);
+  float dy = abs(beta) > 1e-3 ? -L * (cos(a) - cos(a0)) / beta : L * v * sin(a0);
+  vec3 nf = cos(a) * vec3(0.0, 1.0, 0.0) - sin(a) * radial;
+  vec3 pf = vec3(0.0, b.yRec + dy, 0.0) + radial * (b.r + dr) + tang * (u * hw) + nf * (0.3 * hw * (1.0 - au * au));
+  // Wrapped: the same blade laid up the outside of the bowl, or the bud.
+  float th = b.th - L * v / (b.R * mix(1.0, b.dep, 0.6));
+  vec3 dh = sph(th, az + u * hw / (b.R * max(sin(th), 0.05)));
+  float lift = 1.03 + 0.02 * (1.0 - au * au);
+  vec3 ph = vec3(dh.x * b.R * lift, b.y + dh.y * b.R * b.dep * lift, dh.z * b.R * lift);
+  vec3 nh = normalize(vec3(dh.x, dh.y / max(b.dep, 0.2), dh.z));
+  float m = uSepal2.y * smooth01(uBloom * 1.8);
+  n = normalize(mix(nh, nf, m));
+  edge = smoothstep(0.88, 0.99, au);
+  return mix(ph, pf, m);
+}
+
+// The stem: a slim column under the receptacle, flared at the neck, fading
+// out as it falls away. u is the angle round it, v the distance down.
+vec3 stemPoint(float u, float v, Base b, out vec3 n, out float fade) {
+  float L = uStem.y;
+  float d = v * L;
+  float r = uStem.x * (1.0 + 0.6 * exp(-d / 0.12));
+  float lean = uStem.z * L * v * v;
+  float la = uPet.w + 2.0;
+  float ang = u * PI;
+  vec3 radial = vec3(cos(ang), 0.0, sin(ang));
+  n = radial;
+  fade = exp(-d * 0.85);
+  return vec3(cos(la) * lean, b.yRec - uRecept.y * 1.2 - d, sin(la) * lean) + radial * r;
+}
+
+// The receptacle (a rose's hip): a small ellipsoid where the petals meet.
+vec3 receptaclePoint(float u, float v, Base b, out vec3 n) {
+  vec3 r = vec3(uRecept.x, uRecept.y, uRecept.x) * mix(0.6, 1.0, b.o);
+  float ct = 1.0 - 2.0 * v;
+  float st = sqrt(max(1.0 - ct * ct, 0.0));
+  vec3 d = vec3(st * cos(u * PI), ct, st * sin(u * PI));
+  n = normalize(d / r);
+  return vec3(0.0, b.yRec - r.y * 0.6, 0.0) + d * r;
 }
 
 // Astilbe sprays behind the flower, after the dried plumes in the reference
@@ -437,6 +629,15 @@ void main() {
   float t = 0.0;
   float rim = 0.0;
   float kind = 0.0;
+  float tint = 0.0;
+  // The light a surface keeps when seen from behind. A thin petal passes a
+  // little; a petal whose back is drawn passes none, since the back shows
+  // instead; an edge is a line, the same from either side.
+  float behind = 0.3;
+  // Whether the flower's body can hide this point (the astilbe stands apart),
+  // and how far to pull the body in for points that sit inside its top.
+  float occludable = 1.0;
+  float shrink = 1.0;
   vec3 p;
   float baseLight;
   float sizeW;
@@ -445,8 +646,9 @@ void main() {
   // scaled by how far it has opened, so the bud has the same surface
   // brightness as the open flower.
   float opened = 1.0;
+  bool companion = k > -1.5 && k < -0.5;
 
-  if (k < -0.5) {
+  if (companion) {
     // Companion astilbe.
     kind = 2.0;
     float plumeFlag;
@@ -455,6 +657,37 @@ void main() {
     // Stems are a faint line that fades out downward; plumes carry the light.
     baseLight = mix(0.09 * (1.0 - v), 0.34, plumeFlag) * uCompanions;
     sizeW = mix(0.7, 1.0, plumeFlag);
+    behind = 1.0;
+    occludable = 0.0;
+  } else if (k < -1.5) {
+    // Sepals, stem and receptacle, in the foliage colour.
+    kind = 4.0;
+    t = 1.0;
+    tint = 1.0;
+    Base b = baseState();
+    if (k > -59.5) {
+      float edge;
+      p = sepalPoint(-k - 2.0, u, v, b, n, edge);
+      rim = max(edge, 0.6 * (1.0 - smoothstep(0.0, 0.04, abs(u))));
+      baseLight = mix(0.09, 0.8, rim) * mix(1.0, 0.55, v);
+      sizeW = mix(1.05, 0.85, rim);
+      behind = 0.45;
+      // Wrapped round the bud, the sepals pack their points close.
+      opened = mix(0.35, 1.0, smooth01(uBloom * 1.6));
+    } else if (k > -60.5) {
+      float fade;
+      p = stemPoint(u, v, b, n, fade);
+      // Eight ribs run down the stem.
+      rim = 1.0 - smoothstep(0.0, 0.03, abs(fract(u * 4.0 + 0.5) - 0.5));
+      baseLight = mix(0.07, 0.55, rim) * fade;
+      sizeW = mix(1.0, 0.85, rim);
+      behind = 0.0;
+    } else {
+      p = receptaclePoint(u, v, b, n);
+      baseLight = 0.1;
+      sizeW = 0.95;
+      behind = 0.0;
+    }
   } else if (k < uPet.z - 0.5) {
     kind = 1.0;
     p = centrePoint(k, u, v, s, n, rim);
@@ -468,6 +701,21 @@ void main() {
     p.y -= 0.04 * ringOpen(0.0);
     p *= mix(0.85, 1.0, smooth01(uBloom * 2.0));
     opened = smooth01(uBloom * 1.4);
+    shrink = 0.75;
+  } else if (v < -0.5) {
+    // The back of an outer petal: dim stipple inside a bright outline, fading
+    // and greening toward the base.
+    kind = 5.0;
+    float w = -v - 1.0;
+    opened = ringOpen(ringT(k));
+    Base b = baseState();
+    float cover;
+    p = backPoint(k, u, w, b, n, t, rim, cover);
+    float face = pow(1.0 - w, 0.8);
+    baseLight = mix(0.14 + 0.3 * face, 1.35, rim) * mix(1.0, 0.35, smoothstep(0.5, 1.0, w)) * mix(1.0, 0.06, cover) * backWeight(k);
+    sizeW = mix(1.4, 0.85, rim);
+    tint = 0.6 * smoothstep(0.4, 1.0, w);
+    behind = 0.0;
   } else {
     float tk = ringT(k);
     float o = petalOpen(tk);
@@ -479,15 +727,16 @@ void main() {
     // Face points dim with depth below the rim (the crease); rims are the line.
     float face = pow(1.0 - v, 1.4);
     float crease = smoothstep(0.0, 0.07, cover.y);
-    baseLight = mix((0.036 + 0.15 * face) * mix(0.2, 1.0, crease), 1.5, rim) * mix(1.0, 0.08, cover.x);
-    // Faces are a soft fill and rims a crisp line. Outer petals: sparser,
-    // larger, softer.
-    sizeW = mix(1.0, 1.45, smoothstep(0.65, 1.0, t)) * mix(2.2, 0.75, rim);
+    baseLight = mix((0.13 + 0.46 * face) * mix(0.2, 1.0, crease), 1.75, rim) * mix(1.0, 0.08, cover.x);
+    // Every point is a crisp dot: rims a little finer than faces, the outer
+    // petals' faces (sparser) a little larger.
+    sizeW = mix(1.0, 1.2, smoothstep(0.65, 1.0, t)) * mix(1.5, 0.8, rim);
     // Slight jitter for the ruffle on the outer petals.
     vec3 jit = vec3(hash(s, 17u), hash(s, 19u), hash(s, 23u)) - 0.5;
     p += jit * uEdge2.y * smoothstep(0.55, 1.0, t);
+    behind = mix(0.3 * (1.0 - backWeight(k)), 0.85, rim);
   }
-  if (kind < 1.5) baseLight *= uEdge2.w;
+  if (!companion) baseLight *= uEdge2.w;
 
   // Breathing: a slow scale pulse about every 7 s once the bloom is held.
   float breath = 1.0 + uHold * uMotion.y * 0.012 * sin(uClock * TAU / 7.0);
@@ -498,13 +747,16 @@ void main() {
   vec3 ph = vec3(hash(s, 61u), hash(s, 67u), hash(s, 71u)) * TAU;
   vec3 rate = 0.18 + vec3(hash(s, 73u), hash(s, 79u), hash(s, 83u)) * 0.22;
   p += dr * 0.012 * sin(uClock * rate + ph);
-  // Wind: toward the windy end the whole flower sways a little on its stem.
+  // Wind: toward the windy end the whole flower sways a little on its stem,
+  // which bends more toward the head. The astilbe sways about its own base.
   float sway = dr * uDrift * 0.03;
   if (sway > 0.0) {
-    vec3 base = vec3(0.0, -0.8, 0.0);
+    float foot = companion ? -0.8 : -0.7 - uStem.y;
+    float bend = companion ? 1.0 : 0.3 * smoothstep(foot, 0.0, p.y);
+    vec3 base = vec3(0.0, foot, 0.0);
     vec3 q = p - base;
-    q = rotAxis(q, vec3(1.0, 0.0, 0.0), sway * sin(uClock * 0.23));
-    q = rotAxis(q, vec3(0.0, 0.0, 1.0), sway * sin(uClock * 0.17 + 1.3));
+    q = rotAxis(q, vec3(1.0, 0.0, 0.0), sway * bend * sin(uClock * 0.23));
+    q = rotAxis(q, vec3(0.0, 0.0, 1.0), sway * bend * sin(uClock * 0.17 + 1.3));
     p = q + base;
   }
 
@@ -521,7 +773,7 @@ void main() {
   float swirl = (1.0 - g) * (1.4 + stagger);
   // The preset's scale shrinks a gathered flower about its base, never the
   // motes, so a flower switch (made while everything is scattered) shows no jump.
-  float fr = kind < 1.5 ? uFrame : 1.0;
+  float fr = companion ? 1.0 : uFrame;
   vec3 pr = rotAxis(p, vec3(0.0, 1.0, 0.0), swirl) * fr;
   p = mix(m, pr, g);
 
@@ -547,7 +799,7 @@ void main() {
 
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
-  float occ = kind < 0.5 || kind > 1.5 ? bodyOcclusion(p / uFrame, cameraPosition / uFrame) * (1.0 - uFade) : 0.0;
+  float occ = occludable * bodyOcclusion(p / uFrame, cameraPosition / uFrame, shrink) * (1.0 - uFade);
 
   // Lighting in view space: a soft key from the upper left, plus light
   // passing through thin petals seen edge-on (translucency).
@@ -556,24 +808,20 @@ void main() {
   vec3 L = normalize(vec3(-0.45, 0.8, 0.45));
   float lambert = 0.62 + 0.38 * max(dot(nv, L), 0.0);
   float facing = dot(nv, vdir);
-  float front = mix(0.32, 1.0, smoothstep(-0.35, 0.3, facing));
-  float trans = pow(1.0 - abs(facing), 2.0) * uEdge2.z * mix(0.4, 1.0, t) * (1.0 - 0.6 * smoothstep(0.8, 1.0, t));
+  float front = mix(behind, 1.0, smoothstep(-0.2, 0.25, facing));
+  float trans = kind < 1.5 ? pow(1.0 - abs(facing), 2.0) * uEdge2.z * mix(0.4, 1.0, t) * (1.0 - 0.6 * smoothstep(0.8, 1.0, t)) : 0.0;
   float light = baseLight * lambert * front + trans * (0.15 + 0.85 * rim) * baseLight;
   light *= mix(BUD_LIGHT, 1.0, opened);
   // A sheet of points seen edge-on stacks up along the line of sight and
   // glows brighter than the same sheet face-on; an opaque petal would not.
   // Thin it out by how edge-on the surface is.
-  if (kind < 1.5) light *= mix(1.0, mix(0.3, 1.0, smoothstep(0.05, 0.55, abs(facing))), mix(1.0, 0.6, rim));
+  if (!companion) light *= mix(1.0, mix(0.3, 1.0, smoothstep(0.05, 0.55, abs(facing))), mix(1.0, 0.6, rim));
 
-  // Depth cue: points behind the flower's middle are dimmer and softer.
+  // Depth cue: points behind the flower's middle are a little dimmer.
   vec4 centreView = modelViewMatrix * vec4(0.0, 0.25 * fr, 0.0, 1.0);
   float zRel = (centreView.z - mv.z) / fr;
-  float far = smoothstep(-0.4, 1.0, zRel);
-  light *= mix(1.0, 0.42, far);
+  light *= mix(1.0, 0.6, smoothstep(-0.4, 1.0, zRel));
   light *= 1.0 - occ * (1.0 - uBody.y);
-  float soft = clamp(far * 0.8 + smoothstep(0.65, 1.0, t) * 0.5 * (1.0 - rim), 0.0, 1.0);
-  // Petal faces are a soft haze of light; the rims stay crisp.
-  if (kind < 0.5) soft = max(soft, 0.9 * (1.0 - rim));
 
   // Ripple from a tap: a soft ring of brightness travelling outward.
   float rip = 0.0;
@@ -588,31 +836,29 @@ void main() {
   // rest fade in as they arrive.
   float arrive = g * g;
   float moteVis = isMote * uMoteGlow * (1.0 - g);
-  float vis = kind > 1.5 ? g : max(arrive, moteVis);
-  light = kind > 1.5 ? light * g : light * arrive + 0.5 * moteVis;
+  float vis = companion ? g : max(arrive, moteVis);
+  light = companion ? light * g : light * arrive + 0.5 * moteVis;
   if (uFade > 0.0) light *= 1.0 - smooth01(uFade * 1.25 - hash(s, 233u) * 0.25);
 
   float px = uPixelScale / max(-mv.z, 0.05);
-  float size = 0.0105 * uSize * sizeW * px * (1.0 + soft * 0.7);
+  float size = 0.0105 * uSize * sizeW * px;
   // While scattered, a mote is a single soft point. Gathered flower points
   // grow when there are fewer of them (uDensity), so the flower keeps its
   // coverage and brightness at any count, and shrink with the preset's scale
   // (fr), as if the camera had stepped back.
-  size = mix(max(size, 2.2 * uDpr), size * (kind < 1.5 ? uDensity * fr : 1.0), g);
+  size = mix(max(size, 2.2 * uDpr), size * (companion ? 1.0 : uDensity * fr), g);
   // Keep tiny points from aliasing: shrink brightness instead of size.
   float minPx = 1.2;
   if (size < minPx) {
     light *= size / minPx;
     size = minPx;
   }
-  // Energy: a softer, larger point spreads the same light thinner.
-  light /= (1.0 + soft * 0.7);
   gl_PointSize = size;
 
-  vT = kind > 1.5 ? 1.0 : (kind > 0.5 ? 0.0 : 0.06 + 0.94 * t);
+  vT = kind > 0.5 && kind < 1.5 ? 0.0 : 0.06 + 0.94 * t;
   vLight = light;
-  vSoft = soft;
   vKind = kind;
   vRim = rim;
+  vTint = tint;
   if (vis < 0.001 || light < 0.0005) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }

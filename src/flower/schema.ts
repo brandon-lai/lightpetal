@@ -1,17 +1,81 @@
 // A flower is data, not code. Each preset is one JSON file in ./presets; this
 // module describes the fields and checks every one, so a typo or a missing
 // field in a new file fails loudly instead of drawing a broken flower.
+//
+// A preset names its `form`, the model the vertex shader builds it with:
+//   layered        nested petals on a dome (ranunculus, peony, rose)
+// Every form shares the parts below the flower (sepals, receptacle, stem),
+// its size, light, motion and colours.
 
+export type FlowerForm = "layered";
 export type OpeningOrder = "outsideIn" | "insideOut";
 export type CentreType = "closedBud" | "fullCentre" | "none";
 
-export interface FlowerPreset {
+/** Lengths are in flower radii: 1 is the open flower's radius before `scale`. */
+interface PresetBase {
   /** URL key, lowercase. */
   id: string;
   /** Shown in the picker. */
   name: string;
   /** Shown bottom left, in italics. */
   binomial: string;
+  form: FlowerForm;
+  /**
+   * Overall size on screen. The camera frames every flower the same way, so
+   * a flower whose open petals reach farther than the ranunculus's would
+   * overflow a phone. 1 is the ranunculus; set it to the ranunculus's reach
+   * divided by this flower's, both measured across the screen at full bloom.
+   */
+  scale: number;
+  light: {
+    /** Brightness of the whole flower. Broad petals hide fewer face points than tight rings, so a rose needs less than a ranunculus to glow the same. */
+    gain: number;
+  };
+  motion: {
+    /** Multiplies the drift setting. Peony is looser. */
+    drift: number;
+    /** Multiplies the breathing pulse. */
+    breath: number;
+  };
+  /** The green leaves that wrapped the bud, under the open flower. */
+  sepals: {
+    count: number;
+    length: number;
+    /** Widest width as a share of the length. */
+    width: number;
+    /** Where the midrib points as it leaves the flower, degrees above level (negative points down). */
+    angleDegrees: number;
+    /** How far the midrib curls along its length, degrees (negative curls down and back). */
+    bendDegrees: number;
+    /** 0 stays wrapped round the flower; 1 peels away as it opens. */
+    reflex: number;
+    /** A rose's feathery side lobes, 0..1. */
+    lobes: number;
+  };
+  /** The knob (a rose's hip) between the flower and its stem. */
+  receptacle: {
+    radius: number;
+    /** Half its height. */
+    length: number;
+  };
+  stem: {
+    radius: number;
+    length: number;
+    /** Sideways bow at the bottom, as a share of the length. */
+    lean: number;
+  };
+  /** Natural colours, centre to edge, and the green of the sepals and stem. */
+  colors: {
+    centre: string;
+    inner: string;
+    middle: string;
+    outer: string;
+    foliage: string;
+  };
+}
+
+export interface LayeredPreset extends PresetBase {
+  form: "layered";
   petals: {
     /** Total petals, the centre's included. */
     count: number;
@@ -40,13 +104,6 @@ export interface FlowerPreset {
     irregularity: number;
     /** How far a rim climbs from one side of its petal to the other, degrees. Rims that climb read as a spiral (rose); level rims read as rings. */
     twistDegrees: number;
-    /**
-     * Overall size on screen. The camera frames every flower the same way, so
-     * a flower whose open petals reach farther than the ranunculus's would
-     * overflow a phone. 1 is the ranunculus; set it to the ranunculus's reach
-     * divided by this flower's, both measured across the screen at full bloom.
-     */
-    scale: number;
   };
   /** How far each rim stands proud of the petal beneath it: [inner, outer]. */
   cupDepth: [number, number];
@@ -66,9 +123,16 @@ export interface FlowerPreset {
     /** Light passing through thin petals seen edge-on, 0..1. */
     translucency: number;
   };
-  light: {
-    /** Brightness of the whole flower. Broad petals hide fewer face points than tight rings, so a rose needs less than a ranunculus to glow the same. */
-    gain: number;
+  /** The backs of the outer petals, which close the flower underneath into a bowl. */
+  underside: {
+    /** Depth of the bowl as a share of its radius: 1 round, under 1 flatter. */
+    bowl: number;
+    /** Where the petals meet underneath, as a share of the flower's radius. */
+    baseRadius: number;
+    /** How far a petal's tip rounds off toward its sides, seen from behind, degrees. */
+    tipDegrees: number;
+    /** Petals whose rims sit at least this far from the axis at full bloom show their backs, degrees. */
+    backsFromDegrees: number;
   };
   opening: {
     order: OpeningOrder;
@@ -104,12 +168,6 @@ export interface FlowerPreset {
     /** Size of one swirl relative to the whole flower. */
     scale: number;
   };
-  motion: {
-    /** Multiplies the drift setting. Peony is looser. */
-    drift: number;
-    /** Multiplies the breathing pulse. */
-    breath: number;
-  };
   /** Where the particles go. */
   density: {
     /** Share of particles in the centre. */
@@ -118,60 +176,96 @@ export interface FlowerPreset {
     rim: number;
     /** Density multiplier on the outermost petals (under 1 is sparser). */
     outer: number;
-  };
-  /** Natural colours, centre to edge. */
-  colors: {
-    centre: string;
-    inner: string;
-    middle: string;
-    outer: string;
+    /** Share of particles on the petal backs underneath. */
+    back: number;
+    /** Share of particles on the sepals, receptacle and stem. */
+    foliage: number;
   };
 }
 
+export type FlowerPreset = LayeredPreset;
+
 type Range = readonly [number, number];
 
-const RANGES: Record<string, Range> = {
-  "petals.count": [8, 400],
-  "petals.spiralDegrees": [30, 180],
-  "shape.rimPolarCurve": [0.2, 4],
-  "shape.widthCurve": [0.2, 4],
-  "shape.flatten": [0.2, 1.5],
-  "shape.height": [-1, 1],
-  "shape.flare": [0, 0.5],
-  "shape.irregularity": [0, 1],
-  "shape.twistDegrees": [-60, 60],
-  "shape.scale": [0.5, 1.5],
-  cupCurve: [0.1, 4],
-  "edge.ruffleWaves": [0, 40],
-  "edge.crepe": [0, 1],
-  "edge.noise": [0, 1],
-  "edge.jitter": [0, 0.1],
-  "edge.translucency": [0, 2],
+const COMMON_RANGES: Record<string, Range> = {
+  scale: [0.5, 1.5],
   "light.gain": [0.3, 2],
-  "opening.spread": [0, 0.9],
-  "opening.closedRadius": [0.05, 1],
-  "opening.closedHeight": [-1, 1.5],
-  "opening.innerReach": [0, 1],
-  "centre.petals": [0, 60],
-  "centre.radius": [0, 0.6],
-  "centre.height": [-1, 1.5],
-  "centre.petalDegrees": [5, 120],
-  "swirls.count": [0, 8],
-  "swirls.extent": [0, 1],
-  "swirls.offset": [0, 0.6],
-  "swirls.tiltDegrees": [0, 60],
-  "swirls.scale": [0.1, 1],
   "motion.drift": [0, 4],
   "motion.breath": [0, 4],
-  "density.centre": [0, 0.5],
-  "density.rim": [0, 0.95],
-  "density.outer": [0.1, 2],
+  "sepals.count": [0, 48],
+  "sepals.length": [0, 1.5],
+  "sepals.width": [0, 1.5],
+  "sepals.angleDegrees": [-90, 90],
+  "sepals.bendDegrees": [-180, 180],
+  "sepals.reflex": [0, 1],
+  "sepals.lobes": [0, 1],
+  "receptacle.radius": [0, 0.5],
+  "receptacle.length": [0, 0.5],
+  "stem.radius": [0, 0.3],
+  "stem.length": [0, 6],
+  "stem.lean": [-0.5, 0.5],
 };
 
+const FORM_RANGES: Record<FlowerForm, Record<string, Range>> = {
+  layered: {
+    "petals.count": [8, 400],
+    "petals.spiralDegrees": [30, 180],
+    "shape.rimPolarCurve": [0.2, 4],
+    "shape.widthCurve": [0.2, 4],
+    "shape.flatten": [0.2, 1.5],
+    "shape.height": [-1, 1],
+    "shape.flare": [0, 0.5],
+    "shape.irregularity": [0, 1],
+    "shape.twistDegrees": [-60, 60],
+    cupCurve: [0.1, 4],
+    "edge.ruffleWaves": [0, 40],
+    "edge.crepe": [0, 1],
+    "edge.noise": [0, 1],
+    "edge.jitter": [0, 0.1],
+    "edge.translucency": [0, 2],
+    "underside.bowl": [0.1, 1.5],
+    "underside.baseRadius": [0.02, 0.5],
+    "underside.tipDegrees": [0, 60],
+    "underside.backsFromDegrees": [30, 170],
+    "opening.spread": [0, 0.9],
+    "opening.closedRadius": [0.05, 1],
+    "opening.closedHeight": [-1, 1.5],
+    "opening.innerReach": [0, 1],
+    "centre.petals": [0, 60],
+    "centre.radius": [0, 0.6],
+    "centre.height": [-1, 1.5],
+    "centre.petalDegrees": [5, 120],
+    "swirls.count": [0, 8],
+    "swirls.extent": [0, 1],
+    "swirls.offset": [0, 0.6],
+    "swirls.tiltDegrees": [0, 60],
+    "swirls.scale": [0.1, 1],
+    "density.centre": [0, 0.5],
+    "density.rim": [0, 0.95],
+    "density.outer": [0.1, 2],
+    "density.back": [0, 0.5],
+    "density.foliage": [0, 0.3],
+  },
+};
+
+const FORM_PAIRS: Record<FlowerForm, string[]> = {
+  layered: ["shape.rimPolarDegrees", "shape.petalWidthDegrees", "shape.sideDropDegrees", "shape.bandDegrees", "cupDepth", "edge.ruffle", "opening.closedPolarDegrees", "centre.rimPolarDegrees"],
+};
+
+const FORMS = Object.keys(FORM_RANGES) as FlowerForm[];
+const COLORS = ["centre", "inner", "middle", "outer", "foliage"] as const;
 const HEX = /^#[0-9a-f]{6}$/i;
 
 function get(obj: unknown, path: string): unknown {
   return path.split(".").reduce<unknown>((o, key) => (o && typeof o === "object" ? (o as Record<string, unknown>)[key] : undefined), obj);
+}
+
+function checkRanges(raw: unknown, ranges: Record<string, Range>, problems: string[]): void {
+  for (const [path, [lo, hi]] of Object.entries(ranges)) {
+    const v = get(raw, path);
+    if (typeof v !== "number" || !Number.isFinite(v)) problems.push(`${path} must be a number`);
+    else if (v < lo || v > hi) problems.push(`${path} is ${v}, outside ${lo}..${hi}`);
+  }
 }
 
 /** Throws with every problem listed, so a broken preset is easy to fix. */
@@ -182,24 +276,27 @@ export function validatePreset(raw: unknown, source = "preset"): FlowerPreset {
     if (typeof get(raw, key) !== "string" || !(get(raw, key) as string).length) problems.push(`${key} must be a non-empty string`);
   }
   if (typeof p?.id === "string" && !/^[a-z][a-z0-9-]*$/.test(p.id)) problems.push("id must be lowercase letters, digits and hyphens");
-  for (const [path, [lo, hi]] of Object.entries(RANGES)) {
-    const v = get(raw, path);
-    if (typeof v !== "number" || !Number.isFinite(v)) problems.push(`${path} must be a number`);
-    else if (v < lo || v > hi) problems.push(`${path} is ${v}, outside ${lo}..${hi}`);
-  }
-  for (const path of ["shape.rimPolarDegrees", "shape.petalWidthDegrees", "shape.sideDropDegrees", "shape.bandDegrees", "cupDepth", "edge.ruffle", "opening.closedPolarDegrees", "centre.rimPolarDegrees"]) {
-    const v = get(raw, path);
-    if (!Array.isArray(v) || v.length !== 2 || !v.every((x) => typeof x === "number" && Number.isFinite(x))) problems.push(`${path} must be a pair of numbers`);
-  }
-  if (!["outsideIn", "insideOut"].includes(String(get(raw, "opening.order")))) problems.push("opening.order must be outsideIn or insideOut");
-  if (!["closedBud", "fullCentre", "none"].includes(String(get(raw, "centre.type")))) problems.push("centre.type must be closedBud, fullCentre or none");
-  for (const key of ["centre", "inner", "middle", "outer"]) {
+  checkRanges(raw, COMMON_RANGES, problems);
+  for (const key of COLORS) {
     const v = get(raw, `colors.${key}`);
     if (typeof v !== "string" || !HEX.test(v)) problems.push(`colors.${key} must be a #rrggbb colour`);
   }
-  const count = get(raw, "petals.count");
-  const centre = get(raw, "centre.petals");
-  if (typeof count === "number" && typeof centre === "number" && centre >= count) problems.push("centre.petals must be fewer than petals.count");
+  const form = get(raw, "form") as FlowerForm;
+  if (!FORMS.includes(form)) problems.push(`form must be one of ${FORMS.join(", ")}`);
+  else {
+    checkRanges(raw, FORM_RANGES[form], problems);
+    for (const path of FORM_PAIRS[form]) {
+      const v = get(raw, path);
+      if (!Array.isArray(v) || v.length !== 2 || !v.every((x) => typeof x === "number" && Number.isFinite(x))) problems.push(`${path} must be a pair of numbers`);
+    }
+  }
+  if (form === "layered") {
+    if (!["outsideIn", "insideOut"].includes(String(get(raw, "opening.order")))) problems.push("opening.order must be outsideIn or insideOut");
+    if (!["closedBud", "fullCentre", "none"].includes(String(get(raw, "centre.type")))) problems.push("centre.type must be closedBud, fullCentre or none");
+    const count = get(raw, "petals.count");
+    const centre = get(raw, "centre.petals");
+    if (typeof count === "number" && typeof centre === "number" && centre >= count) problems.push("centre.petals must be fewer than petals.count");
+  }
   if (problems.length) throw new Error(`${source}: ${problems.join("; ")}`);
   return p;
 }

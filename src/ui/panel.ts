@@ -39,10 +39,10 @@ const FORMAT: Record<RangeKey, (v: number) => [shown: string, spoken: string]> =
 /** Shown angles take a true minus sign, not a hyphen. */
 const signed = (v: number) => (v < 0 ? `\u2212${-v}` : String(v));
 
-/** Tilt is measured from straight above; Distance is a multiple of the one that frames the whole flower. */
+/** Tilt is measured from straight above (180° is straight below); Distance is a multiple of the one that frames the whole flower. */
 const VIEW_FORMAT: Record<ViewKey, (v: number) => [shown: string, spoken: string]> = {
   az: (v) => [`${signed(v)}°`, `${v} degrees`],
-  el: (v) => [`${signed(v)}°`, `${v} degrees from above`],
+  el: (v) => [`${signed(v)}°`, v <= 90 ? `${v} degrees from above` : `${180 - v} degrees from below`],
   zoom: (v) => [`${v.toFixed(2)}×`, v === 1 ? "1, the whole flower in view" : `${v.toFixed(2)} times the framing distance`],
 };
 

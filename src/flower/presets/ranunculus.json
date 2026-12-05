@@ -2,6 +2,8 @@
   "id": "ranunculus",
   "name": "Ranunculus",
   "binomial": "Ranunculus asiaticus",
+  "form": "layered",
+  "scale": 1,
   "petals": {
     "count": 90,
     "spiralDegrees": 137.508
@@ -29,8 +31,7 @@
     "height": 0,
     "flare": 0.22,
     "irregularity": 0,
-    "twistDegrees": 0,
-    "scale": 1
+    "twistDegrees": 0
   },
   "cupDepth": [
     0.18,
@@ -47,6 +48,12 @@
     "noise": 0.08,
     "jitter": 0.004,
     "translucency": 0.35
+  },
+  "underside": {
+    "bowl": 0.75,
+    "baseRadius": 0.1,
+    "tipDegrees": 8,
+    "backsFromDegrees": 78
   },
   "light": {
     "gain": 1
@@ -84,15 +91,36 @@
     "drift": 1,
     "breath": 1
   },
+  "sepals": {
+    "count": 5,
+    "length": 0.42,
+    "width": 0.45,
+    "angleDegrees": -10,
+    "bendDegrees": -60,
+    "reflex": 1,
+    "lobes": 0
+  },
+  "receptacle": {
+    "radius": 0.1,
+    "length": 0.07
+  },
+  "stem": {
+    "radius": 0.065,
+    "length": 3,
+    "lean": 0.12
+  },
   "density": {
     "centre": 0.07,
     "rim": 0.45,
-    "outer": 0.6
+    "outer": 0.6,
+    "back": 0.14,
+    "foliage": 0.06
   },
   "colors": {
     "centre": "#E4F0D2",
     "inner": "#EEF3E2",
     "middle": "#FBF7EC",
-    "outer": "#F6E4D6"
+    "outer": "#F6E4D6",
+    "foliage": "#9DB58A"
   }
 }

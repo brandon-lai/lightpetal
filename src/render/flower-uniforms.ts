@@ -7,6 +7,7 @@ import type { FlowerPreset } from "../flower/schema";
 const D2R = Math.PI / 180;
 
 export interface FlowerUniformValues {
+  uForm: number;
   uPet: Vector4;
   uRim: Vector4;
   uSz: Vector4;
@@ -20,6 +21,11 @@ export interface FlowerUniformValues {
   uSwirl: Vector4;
   uMotion: Vector4;
   uShape2: Vector4;
+  uBack: Vector4;
+  uSepal: Vector4;
+  uSepal2: Vector4;
+  uStem: Vector4;
+  uRecept: Vector4;
   uFrame: number;
 }
 
@@ -28,6 +34,7 @@ const CENTRE_TYPES = { closedBud: 0, fullCentre: 1, none: 2 } as const;
 export function packFlower(p: FlowerPreset, rotation = 0): FlowerUniformValues {
   const nC = p.centre.type === "none" ? 0 : p.centre.petals;
   return {
+    uForm: 0,
     uPet: new Vector4(p.petals.count, p.petals.spiralDegrees * D2R, nC, rotation),
     uRim: new Vector4(p.shape.rimPolarDegrees[0] * D2R, p.shape.rimPolarDegrees[1] * D2R, p.shape.rimPolarCurve, p.shape.flatten),
     uSz: new Vector4(p.shape.petalWidthDegrees[0] * D2R, p.shape.petalWidthDegrees[1] * D2R, p.shape.widthCurve, p.shape.flare),
@@ -41,6 +48,11 @@ export function packFlower(p: FlowerPreset, rotation = 0): FlowerUniformValues {
     uSwirl: new Vector4(p.swirls.count, p.swirls.extent, p.swirls.offset, p.swirls.tiltDegrees * D2R),
     uMotion: new Vector4(p.motion.drift, p.motion.breath, 0, 0),
     uShape2: new Vector4(p.swirls.scale, p.shape.irregularity, p.shape.twistDegrees * D2R, p.opening.innerReach),
-    uFrame: p.shape.scale,
+    uBack: new Vector4(p.underside.bowl, p.underside.baseRadius, p.underside.tipDegrees * D2R, p.underside.backsFromDegrees * D2R),
+    uSepal: new Vector4(p.sepals.count, p.sepals.length, p.sepals.width, p.sepals.angleDegrees * D2R),
+    uSepal2: new Vector4(p.sepals.bendDegrees * D2R, p.sepals.reflex, p.sepals.lobes, 0),
+    uStem: new Vector4(p.stem.radius, p.stem.length, p.stem.lean, 0),
+    uRecept: new Vector4(p.receptacle.radius, p.receptacle.length, 0, 0),
+    uFrame: p.scale,
   };
 }

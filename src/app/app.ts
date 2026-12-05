@@ -360,6 +360,7 @@ export class App {
     if (rip.w >= 0) rip.w = rip.w + dt > RIPPLE_LIFE ? -1 : rip.w + dt;
     this.pointer.update(dt);
     this.easeFraming(dt);
+    this.stage.sway(motion);
     this.stage.controls.update(motion);
     this.stage.render(Math.floor(this.clock * 24));
     // Read the frame before the browser presents (and may clear) it.
