@@ -27,7 +27,9 @@
     ],
     "flatten": 0.5,
     "height": 0,
-    "flare": 0.22
+    "flare": 0.22,
+    "irregularity": 0,
+    "twistDegrees": 0
   },
   "cupDepth": [
     0.18,
@@ -45,6 +47,9 @@
     "jitter": 0.004,
     "translucency": 0.35
   },
+  "light": {
+    "gain": 1
+  },
   "opening": {
     "order": "outsideIn",
     "spread": 0.55,
@@ -53,7 +58,8 @@
       48
     ],
     "closedRadius": 0.3,
-    "closedHeight": 0.3
+    "closedHeight": 0.3,
+    "innerReach": 1
   },
   "centre": {
     "type": "closedBud",
@@ -70,7 +76,8 @@
     "count": 0,
     "extent": 0,
     "offset": 0,
-    "tiltDegrees": 0
+    "tiltDegrees": 0,
+    "scale": 1
   },
   "motion": {
     "drift": 1,

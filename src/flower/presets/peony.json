@@ -1,0 +1,97 @@
+{
+  "id": "peony",
+  "name": "Peony",
+  "binomial": "Paeonia lactiflora",
+  "petals": {
+    "count": 64,
+    "spiralDegrees": 137.508
+  },
+  "shape": {
+    "rimPolarDegrees": [
+      8,
+      106
+    ],
+    "rimPolarCurve": 1.6,
+    "petalWidthDegrees": [
+      55,
+      150
+    ],
+    "widthCurve": 2.2,
+    "sideDropDegrees": [
+      26,
+      58
+    ],
+    "bandDegrees": [
+      10,
+      22
+    ],
+    "flatten": 0.75,
+    "height": 0.02,
+    "flare": 0.3,
+    "irregularity": 0.85,
+    "twistDegrees": 0
+  },
+  "cupDepth": [
+    0.22,
+    0.12
+  ],
+  "cupCurve": 0.8,
+  "edge": {
+    "ruffle": [
+      0.03,
+      0.06
+    ],
+    "ruffleWaves": 2.5,
+    "crepe": 0.8,
+    "noise": 0.6,
+    "jitter": 0.01,
+    "translucency": 0.5
+  },
+  "light": {
+    "gain": 1
+  },
+  "opening": {
+    "order": "outsideIn",
+    "spread": 0.45,
+    "closedPolarDegrees": [
+      10,
+      55
+    ],
+    "closedRadius": 0.36,
+    "closedHeight": 0.32,
+    "innerReach": 0.5
+  },
+  "centre": {
+    "type": "fullCentre",
+    "petals": 12,
+    "radius": 0.3,
+    "height": 0.62,
+    "rimPolarDegrees": [
+      6,
+      60
+    ],
+    "petalDegrees": 16
+  },
+  "swirls": {
+    "count": 0,
+    "extent": 0,
+    "offset": 0,
+    "tiltDegrees": 0,
+    "scale": 1
+  },
+  "motion": {
+    "drift": 1.8,
+    "breath": 1.2
+  },
+  "density": {
+    "centre": 0.06,
+    "rim": 0.4,
+    "outer": 0.8
+  },
+  "colors": {
+    "centre": "#EBA9B5",
+    "inner": "#F0BAC3",
+    "middle": "#F5CDD2",
+    "outer": "#F8DCDD"
+  }
+}

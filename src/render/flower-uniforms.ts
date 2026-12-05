@@ -19,6 +19,7 @@ export interface FlowerUniformValues {
   uCentre: Vector4;
   uSwirl: Vector4;
   uMotion: Vector4;
+  uShape2: Vector4;
 }
 
 const CENTRE_TYPES = { closedBud: 0, fullCentre: 1, none: 2 } as const;
@@ -32,11 +33,12 @@ export function packFlower(p: FlowerPreset, rotation = 0): FlowerUniformValues {
     uDrop: new Vector4(p.shape.sideDropDegrees[0] * D2R, p.shape.sideDropDegrees[1] * D2R, p.shape.bandDegrees[0] * D2R, p.shape.bandDegrees[1] * D2R),
     uCup: new Vector4(p.cupDepth[0], p.cupDepth[1], p.cupCurve, p.shape.height),
     uEdge: new Vector4(p.edge.ruffle[0], p.edge.ruffle[1], p.edge.ruffleWaves, p.edge.noise),
-    uEdge2: new Vector4(p.edge.crepe, p.edge.jitter, p.edge.translucency, 0),
+    uEdge2: new Vector4(p.edge.crepe, p.edge.jitter, p.edge.translucency, p.light.gain),
     uOpen: new Vector4(p.opening.order === "outsideIn" ? 1 : -1, p.opening.spread, p.opening.closedPolarDegrees[0] * D2R, p.opening.closedPolarDegrees[1] * D2R),
     uClosed: new Vector4(p.opening.closedRadius, p.opening.closedHeight, CENTRE_TYPES[p.centre.type], p.centre.radius),
     uCentre: new Vector4(p.centre.height, p.centre.rimPolarDegrees[0] * D2R, p.centre.rimPolarDegrees[1] * D2R, p.centre.petalDegrees * D2R),
     uSwirl: new Vector4(p.swirls.count, p.swirls.extent, p.swirls.offset, p.swirls.tiltDegrees * D2R),
     uMotion: new Vector4(p.motion.drift, p.motion.breath, 0, 0),
+    uShape2: new Vector4(p.swirls.scale, p.shape.irregularity, p.shape.twistDegrees * D2R, p.opening.innerReach),
   };
 }

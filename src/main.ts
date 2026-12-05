@@ -117,7 +117,7 @@ if (!hasWebGL2()) {
         frameMs: app.frameMs,
         frames: app.frames,
         running: app.isRunning,
-        phase: app.timeline.phase,
+        phase: app.timeline.isResting ? "rest" : app.timeline.phase,
         t: app.timeline.t,
         values: app.timeline.values(),
         dpr: app.stage.dpr,

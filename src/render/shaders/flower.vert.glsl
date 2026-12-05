@@ -42,7 +42,6 @@ uniform vec3 uRayD;
 uniform float uPush;      // 0..1, eased on the CPU so parted points settle back
 uniform float uPushRadius;
 uniform vec4 uRipple;     // xyz origin, w age in seconds (negative = none)
-uniform float uCamAz;
 
 // Flower preset, packed (see src/render/flower-uniforms.ts).
 uniform vec4 uPet;     // count, spiral (rad), centre petals, rotation (rad)
@@ -51,12 +50,13 @@ uniform vec4 uSz;      // petal width inner, outer (rad of azimuth), width curve
 uniform vec4 uDrop;    // side drop inner, outer (rad), band inner, outer (rad)
 uniform vec4 uCup;     // cup inner, cup outer, cup curve, height offset
 uniform vec4 uEdge;    // ruffle inner, ruffle outer, ruffle waves, edge noise
-uniform vec4 uEdge2;   // crepe, jitter, translucency, unused
+uniform vec4 uEdge2;   // crepe, jitter, translucency, light gain
 uniform vec4 uOpen;    // order (+1 outside-in, -1 inside-out), spread, closed polar inner, outer (rad)
 uniform vec4 uClosed;  // closed radius, closed height, centre type, centre radius
 uniform vec4 uCentre;  // centre height, centre polar inner, outer (rad), centre petal radius (rad)
 uniform vec4 uSwirl;   // count, extent (0..1 of rings), offset, tilt (rad)
 uniform vec4 uMotion;  // drift scale, breath scale, unused, unused
+uniform vec4 uShape2;  // swirl scale, irregularity, twist (rad), inner reach
 uniform vec4 uBody;    // body radius (of the dome), light leaking through it, 0, 0
 uniform vec3 cameraPosition;
 
@@ -101,6 +101,42 @@ float smooth01(float x) {
   return x * x * (3.0 - 2.0 * x);
 }
 
+// Ring position of petal k: 0 at the centre's edge, 1 at the outermost petal.
+float ringT(float k) {
+  return clamp((k - uPet.z) / max(uPet.x - uPet.z - 1.0, 1.0), 0.0, 1.0);
+}
+
+// A fixed random number per petal.
+float petalHash(float k, uint salt) {
+  return hash(uint(k) * 747796405u + 7u, salt);
+}
+
+// Rose: the inner rings split into swirls, each a small rosette of its own.
+bool isSwirled(float k) {
+  return uSwirl.x > 0.5 && ringT(k) < uSwirl.y;
+}
+
+// Azimuth of a petal's middle. A swirled petal is numbered within its own
+// swirl, so each swirl is a golden-angle spiral and its petals do not pile up
+// on two sides (every fourth petal of one spiral is 190 degrees on, not 137.5).
+// Irregularity (peony) loosens the spiral.
+float petalPhi(float k) {
+  float phi = k * uPet.y;
+  if (isSwirled(k)) {
+    float g = mod(k - uPet.z, uSwirl.x);
+    phi = floor((k - uPet.z) / uSwirl.x) * uPet.y + g * 2.39996;
+  }
+  return phi + uPet.w + uShape2.y * (petalHash(k, 1u) - 0.5) * 0.5;
+}
+
+float petalHalfWidth(float k, float t) {
+  return 0.5 * mix(uSz.x, uSz.y, pow(t, uSz.z)) * (1.0 + uShape2.y * (petalHash(k, 2u) - 0.5) * 0.6);
+}
+
+float petalRimPolar(float k, float t) {
+  return mix(uRim.x, uRim.y, pow(t, uRim.z)) + uShape2.y * (petalHash(k, 3u) - 0.5) * 0.25;
+}
+
 // Opening progress for a ring, with the per-ring delay.
 float ringOpen(float t) {
   float spread = uOpen.y;
@@ -109,16 +145,21 @@ float ringOpen(float t) {
   return smooth01((uBloom - delay) / max(1.0 - spread, 0.05));
 }
 
+// How far ring t has opened: its staggered progress, capped by how far that
+// ring opens at all. A peony's inner rings stay cupped into a mound.
+float petalOpen(float t) {
+  return ringOpen(t) * mix(uShape2.w, 1.0, smooth01(t));
+}
+
 // Rim polar angle of petal j at azimuth phi, or -1 outside the petal's span.
 float rimAt(float j, float phi, out float uj) {
-  float nC = uPet.z;
-  float tj = clamp((j - nC) / max(uPet.x - nC - 1.0, 1.0), 0.0, 1.0);
-  float d = mod(phi - (j * uPet.y + uPet.w) + PI, TAU) - PI;
-  uj = d / (0.5 * mix(uSz.x, uSz.y, pow(tj, uSz.z)));
+  float tj = ringT(j);
+  float d = mod(phi - petalPhi(j) + PI, TAU) - PI;
+  uj = d / petalHalfWidth(j, tj);
   if (abs(uj) >= 1.0) return -1.0;
-  float oj = ringOpen(tj);
-  float th0 = mix(mix(uOpen.z, uOpen.w, tj), mix(uRim.x, uRim.y, pow(tj, uRim.z)), oj);
-  return th0 - mix(uDrop.x, uDrop.y, tj) * (1.0 - sqrt(1.0 - uj * uj));
+  float oj = petalOpen(tj);
+  float th0 = mix(mix(uOpen.z, uOpen.w, tj), petalRimPolar(j, tj), oj);
+  return th0 - mix(uDrop.x, uDrop.y, tj) * (1.0 - sqrt(1.0 - uj * uj)) + uShape2.z * 0.5 * uj;
 }
 
 // How much of a point on petal k at (th, phi) lies under a petal nearer the
@@ -127,12 +168,18 @@ float rimAt(float j, float phi, out float uj) {
 // number, so seven checks find them. Covered points are dimmed, not removed:
 // a thin petal lets some light through. The distance gives the crease, the
 // shadow a rim casts on the petal just outside it.
+// A swirled petal is covered only by petals of its own swirl, which are
+// numbered every `count` petals; a swirl and the cup around it do not cover
+// each other.
 vec2 coverAt(float k, float th, float phi) {
   float cover = 0.0;
   float gap = 1.0;
+  bool sk = isSwirled(k);
+  float stride = sk ? uSwirl.x : 1.0;
   for (int f = 0; f < 7; f++) {
-    float j = k - float(f == 0 ? 2 : f == 1 ? 3 : f == 2 ? 5 : f == 3 ? 8 : f == 4 ? 13 : f == 5 ? 21 : 34);
+    float j = k - stride * float(f == 0 ? 2 : f == 1 ? 3 : f == 2 ? 5 : f == 3 ? 8 : f == 4 ? 13 : f == 5 ? 21 : 34);
     if (j < uPet.z) break;
+    if (isSwirled(j) != sk) continue;
     float uj;
     float tr = rimAt(j, phi, uj);
     if (tr > 0.0) {
@@ -172,15 +219,14 @@ float bodyOcclusion(vec3 p) {
 // raised rim to the dome (the cup), which leaves a dim crease just outside
 // the next rim in.
 vec3 petalPoint(float k, float u, float v, float o, uint s, out vec3 n, out float t, out float rim, out vec2 cover) {
-  float nC = uPet.z;
-  t = clamp((k - nC) / max(uPet.x - nC - 1.0, 1.0), 0.0, 1.0);
+  t = ringT(k);
 
-  float phi0 = k * uPet.y + uPet.w;
-  float thOpen = mix(uRim.x, uRim.y, pow(t, uRim.z));
+  float phi0 = petalPhi(k);
+  float thOpen = petalRimPolar(k, t);
   float thClosed = mix(uOpen.z, uOpen.w, t);
   float th0 = mix(thClosed, thOpen, o);
 
-  float halfW = 0.5 * mix(uSz.x, uSz.y, pow(t, uSz.z));
+  float halfW = petalHalfWidth(k, t);
   float drop = mix(uDrop.x, uDrop.y, t);
   float band = mix(uDrop.z, uDrop.w, t);
   float petalPhase = float(lowbias32(uint(k) * 747796405u + 1u) & 4095u) * 0.0015;
@@ -189,7 +235,9 @@ vec3 petalPoint(float k, float u, float v, float o, uint s, out vec3 n, out floa
   float side = 1.0 - sqrt(max(1.0 - au * au, 0.0));
   // Ragged edge noise (peony) notches the outline itself.
   float rag = uEdge.w * (0.6 * sin(u * 9.0 + petalPhase * 7.0) + 0.4 * sin(u * 21.0 + petalPhase * 13.0));
-  float thRim = th0 - drop * side - abs(rag) * 0.045;
+  // Twist (rose): the rim climbs from one side of the petal to the other, so
+  // overlapping rims read as a spiral rather than as rings.
+  float thRim = th0 - drop * side - abs(rag) * 0.045 + uShape2.z * 0.5 * u;
   float th = thRim - v * band;
   float ph = phi0 + u * halfW;
   vec3 dir = sph(th, ph);
@@ -206,18 +254,18 @@ vec3 petalPoint(float k, float u, float v, float o, uint s, out vec3 n, out floa
   vec3 eTh = vec3(cos(th) * cos(ph), -sin(th), cos(th) * sin(ph));
   vec3 ePh = vec3(-sin(ph), 0.0, cos(ph));
 
-  // Rose: inner petals gathered into swirls, each around its own leaning axis.
-  if (uSwirl.x > 0.5) {
-    float sw = 1.0 - smoothstep(uSwirl.y * 0.7, uSwirl.y, t);
-    if (sw > 0.0) {
-      float g = mod(k, uSwirl.x);
-      float beta = g * TAU / uSwirl.x + uPet.w;
-      vec3 toward = vec3(cos(beta), 0.0, sin(beta));
-      vec3 axis = vec3(sin(beta), 0.0, -cos(beta));
-      p = rotAxis(p, axis, uSwirl.w * sw) + toward * uSwirl.z * sw;
-      dir = rotAxis(dir, axis, uSwirl.w * sw);
-      eTh = rotAxis(eTh, axis, uSwirl.w * sw);
-    }
+  // Rose: the inner rings form several small rosettes (the quarters of an
+  // old garden rose). Each is this same dome shrunk about its top, leaned
+  // outward and moved off the axis toward its own side.
+  if (isSwirled(k)) {
+    float g = mod(k - uPet.z, uSwirl.x);
+    float beta = g * TAU / uSwirl.x + uPet.w;
+    vec3 toward = vec3(cos(beta), 0.0, sin(beta));
+    vec3 axis = vec3(sin(beta), 0.0, -cos(beta));
+    vec3 top = vec3(0.0, R, 0.0);
+    p = rotAxis((p - top) * uShape2.x, axis, uSwirl.w) + top + toward * uSwirl.z * R;
+    dir = rotAxis(dir, axis, uSwirl.w);
+    eTh = rotAxis(eTh, axis, uSwirl.w);
   }
 
   // A closed bud is round; the open flower settles into a flatter dome.
@@ -241,13 +289,22 @@ vec3 centrePoint(float k, float u, float v, uint s, out vec3 n, out float rim) {
   float tb = k / max(nC - 1.0, 1.0);
   float phi = k * uPet.y + uPet.w;
   float rb = uClosed.w;
+  bool full = uClosed.z > 0.5;
 
   float thRim = mix(uCentre.y, uCentre.z, tb);
   float rho = uCentre.w * mix(0.75, 1.0, tb);
-  // The petal hangs from its rim, so the cap centre lies below it.
-  float thC = thRim + rho;
   float psi = u * 1.75;
   float d = rho * (1.0 - v * 0.85);
+  if (full) {
+    // A full centre (peony) is a mound of crumpled petaloids: loosely placed,
+    // with frilled edges that catch the light in short broken arcs.
+    phi += (petalHash(k, 6u) - 0.5) * 0.9 * uShape2.y;
+    thRim += (petalHash(k, 7u) - 0.5) * 0.35 * uShape2.y;
+    float ph = petalHash(k, 5u) * TAU;
+    d *= 1.0 + (0.08 + 0.3 * uEdge.w) * (0.6 * sin(psi * 6.0 + ph) + 0.4 * sin(psi * 13.0 + ph * 2.3)) * (1.0 - v);
+  }
+  // The petal hangs from its rim, so the cap centre lies below it.
+  float thC = thRim + rho;
   vec3 c = sph(thC, phi);
   vec3 eTh = vec3(cos(thC) * cos(phi), -sin(thC), cos(thC) * sin(phi));
   vec3 ePh = vec3(-sin(phi), 0.0, cos(phi));
@@ -256,7 +313,7 @@ vec3 centrePoint(float k, float u, float v, uint s, out vec3 n, out float rim) {
   float q = d / rho;
   // Incurved: the rim tucks in over the centre. Type 1 (a full, crumpled
   // centre) is rougher.
-  float crumple = uClosed.z > 0.5 ? 0.06 * sin(psi * 9.0 + k * 1.3) * q : 0.0;
+  float crumple = full ? 0.06 * sin(psi * 9.0 + k * 1.3) * q : 0.0;
   vec3 p = dir * rb * (1.0 - 0.10 * q * q + crumple);
   p.y = p.y * 0.92 + uCentre.x;
   n = normalize(dir + tang * 0.25 * q);
@@ -264,35 +321,92 @@ vec3 centrePoint(float k, float u, float v, uint s, out vec3 n, out float rim) {
   return p;
 }
 
-// Astilbe sprays behind the flower: thin stems and feathery plumes.
+// Astilbe sprays behind the flower, after the dried plumes in the reference
+// arrangement: each plume is a leaning, nodding axis with short side
+// branches, and each branch is a spike of tiny floret clusters on a bare
+// stalk. The sprays are a backdrop: they are laid out in the camera's frame
+// (R right, U up, B away), so however the flower is turned they rise behind
+// it and never swing in front of it.
+// Per plume: x and base y in the screen plane, plume length, depth behind.
+const vec4 PLUME_A[4] = vec4[4](
+  vec4(-1.26, 0.02, 1.25, 1.00),
+  vec4(-0.52, 0.72, 1.00, 1.65),
+  vec4(0.58, 0.52, 1.32, 1.30),
+  vec4(1.36, -0.34, 1.12, 0.85)
+);
+// Per plume: lean, nod (outward bend that grows toward the tip), seed, unused.
+const vec4 PLUME_B[4] = vec4[4](
+  vec4(0.20, 0.30, 3.0, 0.0),
+  vec4(0.03, 0.05, 7.0, 0.0),
+  vec4(-0.06, 0.14, 11.0, 0.0),
+  vec4(0.24, 0.38, 5.0, 0.0)
+);
+const float BRANCHES = 16.0;
+const float FLORETS = 7.0;
+
 vec3 companionPoint(float u, float v, uint s, out vec3 n, out float tk) {
-  float plume = floor(hash(s, 31u) * 5.0);
-  float side = plume - 2.0;
-  float az = uCamAz + PI + side * 0.38 + (hash(uint(plume) + 77u, 3u) - 0.5) * 0.2;
-  float baseR = 1.25 + 0.25 * abs(side) + hash(uint(plume) + 91u, 5u) * 0.2;
-  float topY = 1.05 + 0.25 * (2.0 - abs(side)) + hash(uint(plume) + 13u, 7u) * 0.25;
-  vec3 basePt = vec3(cos(az) * baseR, -2.2, sin(az) * baseR);
-  vec3 topPt = vec3(cos(az) * (baseR + 0.15 * side), topY, sin(az) * (baseR + 0.15 * side));
-  float lean = 0.18 * side;
+  vec3 cd = normalize(cameraPosition - vec3(0.0, 0.2, 0.0));
+  vec3 U = normalize(vec3(0.0, 1.0, 0.0) - cd * cd.y);
+  vec3 R = normalize(cross(U, cd));
+  vec3 B = -cd;
+  int pi = int(min(floor(hash(s, 31u) * 4.0), 3.0));
+  vec4 A = PLUME_A[pi];
+  vec4 Bp = PLUME_B[pi];
+  uint ps = uint(Bp.z);
+  float sgn = sign(A.x);
+  float len = A.z;
+  vec3 base = vec3(0.0, 0.2, 0.0) + R * A.x + U * A.y + B * A.w;
   vec3 p;
-  bool isPlume = hash(s, 41u) < 0.82;
-  if (isPlume) {
-    // Plume: the top 40% of the stem, a tapering cone of tiny clusters.
-    float a = 0.6 + 0.4 * v;
-    vec3 axisPt = mix(basePt, topPt, a) + vec3(lean * a * a, 0.0, 0.0);
-    float taper = pow(1.0 - (a - 0.6) / 0.4, 0.8);
-    float branch = floor(hash(s, 43u) * 9.0);
-    float bAng = branch * 2.39996 + plume;
-    float r = 0.16 * taper * sqrt(hash(s, 47u));
-    vec3 off = vec3(cos(bAng + u * 0.4) * r, r * 0.35, sin(bAng + u * 0.4) * r);
-    p = axisPt + off + (vec3(hash(s, 53u), hash(s, 59u), hash(s, 61u)) - 0.5) * 0.025;
-    tk = 1.0;
-  } else {
-    float a = v * 0.6;
-    p = mix(basePt, topPt, a) + vec3(lean * a * a, 0.0, 0.0);
+  vec3 radial = R;
+  float roll = hash(s, 41u);
+  if (roll < 0.10) {
+    // Stem: a thin stalk below the plume, fading into the dark.
+    float a = v;
+    p = base - U * (0.85 * a) - R * sgn * 0.06 * a * a;
+    p += (vec3(hash(s, 53u), hash(s, 59u), hash(s, 61u)) - 0.5) * 0.004;
     tk = 0.0;
+    n = cd;
+    return p;
   }
-  n = normalize(vec3(cos(az), 0.3, sin(az)));
+  float a;
+  float w;
+  float b;
+  if (roll < 0.19) {
+    // The terminal spike and the bare axis between branches.
+    a = roll < 0.16 ? 0.84 + 0.16 * v : v * 0.84;
+    w = 0.0;
+    b = -1.0;
+  } else {
+    b = floor(hash(s, 43u) * BRANCHES);
+    a = (b + 0.25 + 0.5 * hash(ps + uint(b), 3u)) / BRANCHES * 0.84;
+    float f = floor(hash(s, 47u) * FLORETS);
+    // Florets crowd the outer two thirds of each branch; a few points trace
+    // the bare stalk near the axis.
+    w = hash(s, 49u) < 0.08 ? v * 0.15 : 0.15 + 0.85 * (f + 0.5 + 0.3 * (hash(s, 51u) - 0.5)) / FLORETS;
+  }
+  float lean = Bp.x * a + Bp.y * a * a;
+  vec3 axisPt = base + U * (len * a) + R * (sgn * len * lean);
+  vec3 axisDir = normalize(U + R * (sgn * (Bp.x + 2.0 * Bp.y * a)));
+  p = axisPt;
+  float cluster = 0.012;
+  if (b >= 0.0) {
+    vec3 side = normalize(cross(axisDir, B));
+    float phi = b * 2.39996 + float(pi) * 1.3 + (hash(ps + uint(b), 5u) - 0.5) * 0.7;
+    radial = cos(phi) * side + sin(phi) * B * 0.8;
+    // Lower branches are longer, so the plume tapers to a point.
+    float lb = len * (0.33 * pow(1.0 - a / 0.84, 0.8) + 0.05) * (0.75 + 0.5 * hash(ps + uint(b), 9u));
+    // Each branch leaves the axis at about 55 degrees and curves upward.
+    p += lb * (radial * (0.8 * w - 0.22 * w * w) + axisDir * (0.5 * w + 0.32 * w * w));
+    cluster = mix(0.030, 0.016, w) * (len / 1.2) * mix(1.0, 0.6, a);
+  } else {
+    cluster = mix(0.024, 0.010, smoothstep(0.84, 1.0, a));
+  }
+  // A floret is a small round cluster of points, denser at its heart, which
+  // gives the plume its granular, crumbly texture.
+  vec3 jit = normalize(vec3(hash(s, 53u), hash(s, 59u), hash(s, 61u)) * 2.0 - 1.0 + 1e-4);
+  p += jit * sqrt(hash(s, 57u)) * cluster * (w > 0.14 || b < 0.0 ? 1.0 : 0.2);
+  tk = 1.0;
+  n = normalize(cd + 0.35 * radial);
   return p;
 }
 
@@ -335,13 +449,16 @@ void main() {
     float plumeFlag;
     p = companionPoint(u, v, s, n, plumeFlag);
     t = 1.0;
-    baseLight = mix(0.10, 0.34, plumeFlag) * uCompanions;
+    // Stems are a faint line that fades out downward; plumes carry the light.
+    baseLight = mix(0.09 * (1.0 - v), 0.34, plumeFlag) * uCompanions;
     sizeW = mix(0.7, 1.0, plumeFlag);
   } else if (k < uPet.z - 0.5) {
     kind = 1.0;
     p = centrePoint(k, u, v, s, n, rim);
     t = 0.0;
-    baseLight = mix(0.45, 1.0, rim);
+    // A full centre (peony) is a froth of frilled edges, so its rims carry
+    // more of the light than a closed bud's.
+    baseLight = uClosed.z > 0.5 ? mix(0.3, 1.25, rim) : mix(0.45, 1.0, rim);
     sizeW = 0.6;
     // A closed bud keeps its place while the rest opens; it sinks a touch
     // into the opened cup.
@@ -349,10 +466,11 @@ void main() {
     p *= mix(0.85, 1.0, smooth01(uBloom * 2.0));
     opened = smooth01(uBloom * 1.4);
   } else {
-    float o = ringOpen(clamp((k - uPet.z) / max(uPet.x - uPet.z - 1.0, 1.0), 0.0, 1.0));
+    float tk = ringT(k);
+    float o = petalOpen(tk);
     // Loop mode: petals loosen as they fade.
     float loosen = uFade * (0.35 + 0.65 * hash(s, 211u));
-    opened = o;
+    opened = ringOpen(tk);
     vec2 cover;
     p = petalPoint(k, u, v, min(o + loosen * 0.4, 1.25), s, n, t, rim, cover);
     // Face points dim with depth below the rim (the crease); rims are the line.
@@ -366,6 +484,7 @@ void main() {
     vec3 jit = vec3(hash(s, 17u), hash(s, 19u), hash(s, 23u)) - 0.5;
     p += jit * uEdge2.y * smoothstep(0.55, 1.0, t);
   }
+  if (kind < 1.5) baseLight *= uEdge2.w;
 
   // Breathing: a slow scale pulse about every 7 s once the bloom is held.
   float breath = 1.0 + uHold * uMotion.y * 0.012 * sin(uClock * TAU / 7.0);

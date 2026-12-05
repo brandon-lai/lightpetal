@@ -1,6 +1,6 @@
 // A flower is data, not code. Each preset is one JSON file in ./presets; this
-// module describes the fields, fills defaults, and checks ranges so a typo
-// in a new file fails loudly instead of drawing a broken flower.
+// module describes the fields and checks every one, so a typo or a missing
+// field in a new file fails loudly instead of drawing a broken flower.
 
 export type OpeningOrder = "outsideIn" | "insideOut";
 export type CentreType = "closedBud" | "fullCentre" | "none";
@@ -36,6 +36,10 @@ export interface FlowerPreset {
     height: number;
     /** How far the outermost petals reach past the dome, as a share of its radius. */
     flare: number;
+    /** Per-petal randomness in position, width and angle, 0..1. Peony is loose; ranunculus is strict. */
+    irregularity: number;
+    /** How far a rim climbs from one side of its petal to the other, degrees. Rims that climb read as a spiral (rose); level rims read as rings. */
+    twistDegrees: number;
   };
   /** How far each rim stands proud of the petal beneath it: [inner, outer]. */
   cupDepth: [number, number];
@@ -55,6 +59,10 @@ export interface FlowerPreset {
     /** Light passing through thin petals seen edge-on, 0..1. */
     translucency: number;
   };
+  light: {
+    /** Brightness of the whole flower. Broad petals hide fewer face points than tight rings, so a rose needs less than a ranunculus to glow the same. */
+    gain: number;
+  };
   opening: {
     order: OpeningOrder;
     /** 0..0.9: how much of the bloom is spent staggering ring after ring. */
@@ -64,6 +72,8 @@ export interface FlowerPreset {
     /** Bud size relative to the open flower. */
     closedRadius: number;
     closedHeight: number;
+    /** How far the innermost ring opens, 0..1; rings further out open more, the outermost fully. Under 1 keeps a cupped mound in the middle (peony). */
+    innerReach: number;
   };
   centre: {
     type: CentreType;
@@ -75,13 +85,17 @@ export interface FlowerPreset {
     rimPolarDegrees: [number, number];
     petalDegrees: number;
   };
-  /** Rose: the inner spiral split into several swirls, each leaning outward. */
+  /** Rose: the inner spiral split into several swirls (an old rose's quarters), each a small rosette leaning outward. 0 swirls is one spiral. */
   swirls: {
     count: number;
     /** Share of the rings (from the centre) that belong to the swirls, 0..1. */
     extent: number;
+    /** How far each swirl sits from the axis, as a share of the flower's radius. */
     offset: number;
+    /** How far each swirl leans outward, degrees. */
     tiltDegrees: number;
+    /** Size of one swirl relative to the whole flower. */
+    scale: number;
   };
   motion: {
     /** Multiplies the drift setting. Peony is looser. */
@@ -117,15 +131,19 @@ const RANGES: Record<string, Range> = {
   "shape.flatten": [0.2, 1.5],
   "shape.height": [-1, 1],
   "shape.flare": [0, 0.5],
+  "shape.irregularity": [0, 1],
+  "shape.twistDegrees": [-60, 60],
   cupCurve: [0.1, 4],
   "edge.ruffleWaves": [0, 40],
   "edge.crepe": [0, 1],
   "edge.noise": [0, 1],
   "edge.jitter": [0, 0.1],
   "edge.translucency": [0, 2],
+  "light.gain": [0.3, 2],
   "opening.spread": [0, 0.9],
   "opening.closedRadius": [0.05, 1],
   "opening.closedHeight": [-1, 1.5],
+  "opening.innerReach": [0, 1],
   "centre.petals": [0, 60],
   "centre.radius": [0, 0.6],
   "centre.height": [-1, 1.5],
@@ -134,6 +152,7 @@ const RANGES: Record<string, Range> = {
   "swirls.extent": [0, 1],
   "swirls.offset": [0, 0.6],
   "swirls.tiltDegrees": [0, 60],
+  "swirls.scale": [0.1, 1],
   "motion.drift": [0, 4],
   "motion.breath": [0, 4],
   "density.centre": [0, 0.5],

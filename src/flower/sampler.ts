@@ -15,7 +15,7 @@ import { rand } from "./hash";
 import type { FlowerPreset } from "./schema";
 
 /** Astilbe particles, stored ahead of the flower so the flower stays a prefix. */
-export const COMPANION_COUNT = 7000;
+export const COMPANION_COUNT = 12000;
 
 const D2R = Math.PI / 180;
 const SEED_SCALE = 16777216;
@@ -39,7 +39,13 @@ export function petalInfo(p: FlowerPreset): PetalInfo[] {
     const width = lerp(p.shape.petalWidthDegrees, Math.pow(t, p.shape.widthCurve));
     const drop = lerp(p.shape.sideDropDegrees, t);
     const band = lerp(p.shape.bandDegrees, t);
-    const r = 1 + p.shape.flare * smoothstep(0.6, 1, t);
+    // A swirled petal (rose) belongs to a small rosette, shrunk by swirls.scale.
+    const swirled = p.swirls.count > 0 && t < p.swirls.extent;
+    // A ring that opens only part way (opening.innerReach) stays smaller, so it
+    // gets fewer points rather than piling them into a hot spot.
+    const reach = p.opening.innerReach + (1 - p.opening.innerReach) * smoothstep(0, 1, t);
+    const size = p.opening.closedRadius + (1 - p.opening.closedRadius) * reach;
+    const r = (1 + p.shape.flare * smoothstep(0.6, 1, t)) * (swirled ? p.swirls.scale : 1) * size;
     const rimLength = r * (Math.sin(th) * width + 2 * drop);
     const bandArea = r * r * Math.sin(Math.max(th - band / 2, 0.05)) * width * band;
     out.push({ t, rimLength, bandArea });

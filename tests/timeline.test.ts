@@ -122,6 +122,18 @@ describe("Timeline", () => {
     expect(swapped).toEqual(["rose"]);
   });
 
+  it("seeking during a dissolve still makes the swap", () => {
+    const tl = new Timeline(30, "hold");
+    run(tl, 40);
+    let swaps = 0;
+    tl.dissolve(() => swaps++);
+    run(tl, 1);
+    tl.seek(40);
+    expect(swaps).toBe(1);
+    run(tl, 3);
+    expect(swaps).toBe(1);
+  });
+
   it("changing the duration mid-bloom keeps the flower where it is", () => {
     const tl = new Timeline(30, "hold");
     run(tl, 18);

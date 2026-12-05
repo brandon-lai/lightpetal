@@ -53,7 +53,7 @@ export type Uniforms = ReturnType<typeof makeUniforms>;
 
 function makeUniforms() {
   const v4 = () => new Vector4();
-  const f = { uPet: v4(), uRim: v4(), uSz: v4(), uDrop: v4(), uCup: v4(), uEdge: v4(), uEdge2: v4(), uOpen: v4(), uClosed: v4(), uCentre: v4(), uSwirl: v4(), uMotion: v4() };
+  const f = { uPet: v4(), uRim: v4(), uSz: v4(), uDrop: v4(), uCup: v4(), uEdge: v4(), uEdge2: v4(), uOpen: v4(), uClosed: v4(), uCentre: v4(), uSwirl: v4(), uMotion: v4(), uShape2: v4() };
   return {
     uClock: { value: 0 },
     uGather: { value: 1 },
@@ -74,7 +74,6 @@ function makeUniforms() {
     uPush: { value: 0 },
     uPushRadius: { value: 0.2 },
     uRipple: { value: new Vector4(0, 0, 0, -1) },
-    uCamAz: { value: 0 },
     uShimmer: { value: 0.5 },
     uShimmerRate: { value: 1 },
     uSparkle: { value: 1 },
@@ -95,6 +94,7 @@ function makeUniforms() {
     uCentre: { value: f.uCentre },
     uSwirl: { value: f.uSwirl },
     uMotion: { value: f.uMotion },
+    uShape2: { value: f.uShape2 },
   };
 }
 
@@ -373,7 +373,6 @@ export class Stage {
   }
 
   render(frame: number): void {
-    this.uniforms.uCamAz.value = Math.atan2(this.camera.position.x - TARGET.x, this.camera.position.z - TARGET.z);
     this.final.uniforms.uFrame!.value = frame;
     this.composer.render();
   }

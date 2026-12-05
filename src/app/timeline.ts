@@ -259,7 +259,11 @@ export class Timeline {
 
   /** Jumps to a time in the cycle (captures and tests). */
   seek(t: number): void {
+    // A dissolve cut short still makes its swap, or the old flower would stay
+    // on screen under the new flower's name.
+    const pending = this.blend?.onDone;
     this.blend = null;
+    pending?.();
     this.resting = false;
     this.t = Math.max(0, Number.isFinite(this.sched.fadeEnd) ? Math.min(t, this.sched.fadeEnd - 1e-3) : t);
   }
