@@ -1,5 +1,5 @@
 // Renders the shipped stills from Lightpetal itself, never from a photo:
-//   public/og.png              1200×630 link preview, the flower beside its name
+//   public/og.jpg              1200×630 link preview, the flower beside its name
 //   public/still.webp          1200×1200, shown where WebGL2 is off
 //   public/apple-touch-icon.png 180×180, the flower from above
 //   public/favicon.ico         16/32/48 px, rasterised from public/favicon.svg
@@ -108,12 +108,13 @@ const write = (name, data) => {
   console.log("wrote", join(out, name));
 };
 
-// og.png: drawn at twice the size on a wider canvas, then cropped and halved,
+// og.jpg: drawn at twice the size on a wider canvas, then cropped and halved,
 // so the flower sits right of centre with its name beside it, clear of the
-// corner where X prints the domain.
+// corner where X prints the domain. JPEG, because a PNG of this much fine
+// light weighs 1.2 MB and some link previews (WhatsApp) skip images that big.
 await open(1540, 630, 2);
 write(
-  "og.png",
+  "og.jpg",
   await evaluate(`${helpers}
     app.stage.setView(0, 0.42, 1);
     await frame();
@@ -126,7 +127,7 @@ write(
     x.fillStyle = css("--text-name");
     x.font = "400 25px " + css("--font-ui");
     x.fillText("A flower made of light", 92, 362);
-    return b64(await encode(c, "image/png"));
+    return b64(await encode(c, "image/jpeg", 0.9));
   `),
 );
 
