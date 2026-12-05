@@ -71,7 +71,9 @@ body {
   inset: 0;
   margin: 0;
   display: grid;
-  grid-template-rows: 1fr auto;
+  /* minmax(0, …): a bare 1fr row can't shrink below the image's 720 px, so on
+     a landscape phone the still overflowed and pushed the caption off-screen. */
+  grid-template-rows: minmax(0, 1fr) auto;
   place-items: center;
   padding: var(--space-5) var(--space-5) calc(var(--space-5) + 40px);
 }
@@ -83,10 +85,12 @@ body {
    old Safari, which needs the prefix. */
 .still img {
   display: block;
+  /* Both auto, so whichever limit binds, the box stays square and the
+     circular fade below stays a circle. */
+  width: auto;
+  height: auto;
   max-width: min(100%, 720px);
   max-height: 100%;
-  height: auto;
-  object-fit: contain;
   -webkit-mask-image: radial-gradient(closest-side, var(--mask-shown) 86%, transparent);
   mask-image: radial-gradient(closest-side, var(--mask-shown) 86%, transparent);
 }
