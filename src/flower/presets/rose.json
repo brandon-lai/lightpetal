@@ -3,53 +3,53 @@
   "name": "Garden rose",
   "binomial": "Rosa × centifolia",
   "petals": {
-    "count": 52,
+    "count": 70,
     "spiralDegrees": 137.508
   },
   "shape": {
     "rimPolarDegrees": [
       14,
-      88
+      104
     ],
-    "rimPolarCurve": 0.9,
+    "rimPolarCurve": 1.2,
     "petalWidthDegrees": [
-      220,
-      95
+      130,
+      125
     ],
     "widthCurve": 0.6,
     "sideDropDegrees": [
-      18,
-      75
+      8,
+      42
     ],
     "bandDegrees": [
       7,
       13
     ],
-    "flatten": 0.55,
+    "flatten": 0.62,
     "height": 0,
-    "flare": 0.12,
-    "irregularity": 0.3,
-    "twistDegrees": 25,
-    "scale": 1
+    "flare": 0.3,
+    "irregularity": 0.5,
+    "twistDegrees": 35,
+    "scale": 0.9
   },
   "cupDepth": [
-    0.12,
-    0.08
+    0.24,
+    0.16
   ],
   "cupCurve": 0.7,
   "edge": {
     "ruffle": [
-      0,
-      0.02
+      0.01,
+      0.05
     ],
-    "ruffleWaves": 1,
+    "ruffleWaves": 1.5,
     "crepe": 0.2,
-    "noise": 0.03,
+    "noise": 0.15,
     "jitter": 0.003,
     "translucency": 0.45
   },
   "light": {
-    "gain": 0.7
+    "gain": 0.85
   },
   "opening": {
     "order": "outsideIn",
@@ -75,10 +75,10 @@
   },
   "swirls": {
     "count": 4,
-    "extent": 0.6,
-    "offset": 0.3,
-    "tiltDegrees": 14,
-    "scale": 0.45
+    "extent": 0.55,
+    "offset": 0.26,
+    "tiltDegrees": 20,
+    "scale": 0.5
   },
   "motion": {
     "drift": 0.9,
@@ -86,7 +86,7 @@
   },
   "density": {
     "centre": 0.03,
-    "rim": 0.5,
+    "rim": 0.6,
     "outer": 0.7
   },
   "colors": {

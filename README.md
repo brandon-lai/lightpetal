@@ -193,7 +193,7 @@ Every flower is one JSON file in `src/flower/presets/`. To add one, drop in a fi
 | --- | --- | --- |
 | Ranunculus (*Ranunculus asiaticus*) | 90 | Strict golden-angle rings, a closed green bud centre and ruffled translucent outer petals |
 | Peony (*Paeonia lactiflora*) | 64 | `shape.irregularity` for a loose mass, `edge.noise` for ragged edges, more drift and breath, `opening.innerReach` under 1 for a crowded, cupped centre, and `shape.scale` 0.9 because its open petals reach 11% farther than the ranunculus's |
-| Garden rose (*Rosa × centifolia*) | 52 | `swirls` splits the inner spiral into four rosettes, `shape.twistDegrees` makes the rims climb into a spiral, and `light.gain` 0.7 keeps broad petals from over-glowing |
+| Garden rose (*Rosa × centifolia*) | 70 | `swirls` splits the inner spiral into four rosettes of comma-shaped petals, and `shape.twistDegrees` 35 makes the rims climb into a spiral. Petals 130° wide with side drops of 42° at most make scalloped rims rather than closed rings. Outer rims at 104° from the axis with a flare of 0.3 give a reflexed skirt instead of a globe. `shape.scale` is 0.9 because the skirt reaches farther than the ranunculus, and `light.gain` 0.85 keeps broad petals from over-glowing. |
 
 The schema covers:
 - `petals`: count and spiral angle;
