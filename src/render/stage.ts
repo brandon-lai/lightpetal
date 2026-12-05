@@ -29,6 +29,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import type { FlowerPreset } from "../flower/schema";
 import { COMPANION_COUNT, createSampler, fillCompanions, type Sampler } from "../flower/sampler";
 import { packFlower } from "./flower-uniforms";
+import { boxBrightPass, type BrightPass } from "./bright-pass";
 import flowerVert from "./shaders/flower.vert.glsl?raw";
 import flowerFrag from "./shaders/flower.frag.glsl?raw";
 import finalFrag from "./shaders/final.frag.glsl?raw";
@@ -109,6 +110,7 @@ export class Stage {
   readonly controls: OrbitControls;
   readonly composer: EffectComposer;
   readonly bloom: UnrealBloomPass;
+  private readonly brightPass: BrightPass;
   readonly final: ShaderPass;
   readonly uniforms: Uniforms;
   readonly material: RawShaderMaterial;
@@ -166,6 +168,7 @@ export class Stage {
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new Vector2(256, 256), 0.45, 0.2, 0.5);
+    this.brightPass = boxBrightPass(this.bloom);
     this.composer.addPass(this.bloom);
     this.final = new ShaderPass({
       uniforms: {
@@ -360,6 +363,7 @@ export class Stage {
       this.composer.setPixelRatio(1);
       this.composer.setSize(w, h);
       this.bloom.setSize(screenW, screenH);
+      this.brightPass.match(k, screenW, screenH);
       this.uniforms.uPixelScale.value = h / (2 * Math.tan(MathUtils.degToRad(FOV / 2)));
       this.uniforms.uDpr.value = this.dpr * k;
       this.final.uniforms.uGrainScale!.value = k;
@@ -373,6 +377,7 @@ export class Stage {
     this.framing = framing;
     if (resized) {
       this.final.uniforms.uGrainScale!.value = 1;
+      this.brightPass.match(1, screenW, screenH);
       this.resize(this.width, this.height);
     } else this.applyFraming();
     this.render(frame);

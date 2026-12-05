@@ -11,7 +11,8 @@ here were written for this project. CREDITS.md lists every source and method.
 ==============================================================================
 three.js 0.187.0 (npm "three"), including the add-ons OrbitControls,
 EffectComposer, RenderPass, ShaderPass, UnrealBloomPass and the shaders they
-import, bundled into assets/main-*.js
+import, bundled into assets/main-*.js. src/render/bright-pass.ts adapts its
+LuminosityHighPassShader.
 https://github.com/mrdoob/three.js
 ==============================================================================
 
