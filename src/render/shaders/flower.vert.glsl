@@ -34,6 +34,7 @@ uniform float uDpr;
 uniform float uFlowerStart; // buffer index of the first flower particle (companions come first)
 uniform float uMotes;       // how many flower particles show as motes in the dark
 uniform float uSize;
+uniform float uDensity;     // (80,000 / drawn count)^0.4: fewer points, each larger
 uniform float uDrift;
 uniform float uCompanions;
 
@@ -588,8 +589,10 @@ void main() {
 
   float px = uPixelScale / max(-mv.z, 0.05);
   float size = 0.0105 * uSize * sizeW * px * (1.0 + soft * 0.7);
-  // While scattered, a mote is a single soft point.
-  size = mix(max(size, 2.2 * uDpr), size, g);
+  // While scattered, a mote is a single soft point. Gathered flower points
+  // grow when there are fewer of them (uDensity), so the flower keeps its
+  // coverage and brightness at any count.
+  size = mix(max(size, 2.2 * uDpr), size * (kind < 1.5 ? uDensity : 1.0), g);
   // Keep tiny points from aliasing: shrink brightness instead of size.
   float minPx = 1.2;
   if (size < minPx) {

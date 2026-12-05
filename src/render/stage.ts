@@ -41,6 +41,8 @@ export const TARGET = new Vector3(0, 0.2, 0);
 export const DEFAULT_POLAR = MathUtils.degToRad(26);
 /** "A few faint motes of light drift in from the edges." */
 const MOTES = 160;
+/** The particle count the point sizes are tuned at: the desktop default. */
+const REFERENCE_COUNT = 80_000;
 
 const FINAL_VERT = /* glsl */ `
 varying vec2 vUv;
@@ -67,6 +69,7 @@ function makeUniforms() {
     uFlowerStart: { value: COMPANION_COUNT },
     uMotes: { value: MOTES },
     uSize: { value: 1 },
+    uDensity: { value: 1 },
     uDrift: { value: 0.3 },
     uCompanions: { value: 0 },
     uRayO: { value: new Vector3(0, 0, 50) },
@@ -305,6 +308,13 @@ export class Stage {
   setCount(count: number): void {
     if (this.sampler) this.ensure(count, this.sampler.seed);
     this.count = count;
+    // Fewer points draw the same flower, not a fainter one: each point grows
+    // as the count drops. Area-preserving growth would be the square root;
+    // 0.4 is measured. At the phone's 30,000 it matches the 80,000-point
+    // desktop's rim-to-face contrast, and from 10,000 points to 300,000 it
+    // keeps the flower's mean brightness between 71 and 95 on a 0–255 scale
+    // (86 at 80,000). Uncompensated, it ran from 18 to 129.
+    this.uniforms.uDensity.value = Math.pow(REFERENCE_COUNT / count, 0.4);
     this.applyDrawRange();
   }
 
