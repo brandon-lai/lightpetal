@@ -16,7 +16,10 @@ function hasWebGL2(): boolean {
   }
 }
 
-/** Phones get the lighter default (30,000 points); tablets and laptops 80,000. */
+/**
+ * Phones and small touch tablets (an iPad mini, long side under 1,100 px) get
+ * the lighter default of 30,000 points; larger tablets and laptops get 80,000.
+ */
 function isMobile(): boolean {
   const short = Math.min(screen.width, screen.height);
   const long = Math.max(screen.width, screen.height);

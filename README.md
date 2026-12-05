@@ -159,7 +159,7 @@ Every setting and the seed live in the query string, and only values that differ
 | `seed` | random seed | integer, 0 < seed < 2³¹ | random per visit |
 | `flower` | flower preset | `ranunculus`, `peony`, `rose` | `ranunculus` |
 | `look` | look | `natural`, `moonlight`, `ember`, `monochrome` | `natural` |
-| `n` | particle count, in steps of 1,000 | 10,000–300,000 | 80,000 desktop, 30,000 phone |
+| `n` | particle count, in steps of 1,000 | 10,000–300,000 | 80,000 desktop, 30,000 phone and small tablet |
 | `size` | particle size | 0.3–3 | 1 |
 | `shimmer` | twinkle strength | 0–1 | 0.5 |
 | `glow` | glow | 0–1.5 | 0.6 |
@@ -210,11 +210,19 @@ Switching flowers dissolves the current one into drifting points, which gather i
 
 ## Performance
 
-| Device class | Points | Frame time |
-| --- | --- | --- |
-| Desktop default | 80,000 | measured below |
-| Phone default | 30,000 | measured below |
-| Maximum | 300,000 | measured below |
+Measured on the live build in Chrome on an Apple M3 Pro GPU, at full bloom and real drawing-buffer sizes. Each figure is the median cost of one frame, CPU and GPU synced, over two runs of 120 frames.
+
+| Device class | Viewport | Drawing buffer | Points | Frame time |
+| --- | --- | --- | --- | --- |
+| Desktop default | 1440×900 at DPR 2 | 2880×1800 | 80,000 | 4.8 ms |
+| Phone default (emulated) | 390×844, DPR 3 capped to 2 | 780×1688 | 30,000 | 1.9–2.0 ms |
+| Maximum | 1440×900 at DPR 2 | 2880×1800 | 300,000 | 10.5–10.8 ms |
+
+Every case held 60 fps, with requestAnimationFrame at a steady 16.7 ms.
+
+**Auto-scale.** A forced slow start (dev only: `?stress=30` adds a 30 ms busy-wait per frame) ran 33 ms frames at 80,000 points. At 2.5 s the auto-scale cut to 36,000 points, and frames returned to 16.7 ms. The link didn't change.
+
+**Not measured on real hardware:** an M1 MacBook Air (its GPU is roughly half this one's speed) or an iPhone. The auto-scale is the safety net.
 
 - DPR is capped at 2.
 - Rendering stops while the tab is hidden, and the bloom's clock doesn't advance.

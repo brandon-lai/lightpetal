@@ -37,21 +37,55 @@ export function mountChrome(panel: HTMLElement): Chrome {
   let timer = 0;
   let wallpaper = false;
   const listeners = new Set<(on: boolean) => void>();
+  // Where the pointer was on screen when the interface last went, and where
+  // it is now. Screen coordinates, because entering fullscreen moves the page
+  // under a cursor that stays put.
+  let anchor: { x: number; y: number } | null = null;
+  let pointer: { x: number; y: number } | null = null;
 
   // The settings icon recedes after three seconds without movement. It never
   // hides while the panel is open, and focus brings it back (CSS).
   const sleep = () => {
-    if (!panel.matches(":popover-open")) root.classList.add("idle");
+    if (panel.matches(":popover-open")) return;
+    root.classList.add("idle");
+    anchor = pointer;
   };
   const wake = () => {
     root.classList.remove("idle");
     clearTimeout(timer);
     timer = window.setTimeout(sleep, IDLE_MS);
   };
-  for (const type of ["pointermove", "pointerdown", "wheel", "keydown", "focusin"] as const) {
+  // A move counts once the pointer has travelled 3 px since the interface
+  // went, so a browser's own pointer event under a still cursor doesn't wake it.
+  addEventListener(
+    "pointermove",
+    (e) => {
+      pointer = { x: e.screenX, y: e.screenY };
+      if (anchor && root.classList.contains("idle") && Math.hypot(pointer.x - anchor.x, pointer.y - anchor.y) < 3) return;
+      wake();
+    },
+    { passive: true, capture: true },
+  );
+  addEventListener(
+    "pointerdown",
+    (e) => {
+      pointer = { x: e.screenX, y: e.screenY };
+      wake();
+    },
+    { passive: true, capture: true },
+  );
+  for (const type of ["wheel", "keydown"] as const) {
     addEventListener(type, wake, { passive: true, capture: true });
   }
-  panel.addEventListener("toggle", wake);
+  // Closing the panel fires "toggle" and hands focus back to the settings
+  // button just after wallpaper mode has hidden everything. Neither is the
+  // visitor, so in wallpaper mode only their own input wakes the interface;
+  // a keyboard user's Tab still does, through keydown.
+  const wakeUnlessWallpaper = () => {
+    if (!wallpaper) wake();
+  };
+  addEventListener("focusin", wakeUnlessWallpaper, { passive: true, capture: true });
+  panel.addEventListener("toggle", wakeUnlessWallpaper);
   wake();
 
   const setWallpaper = (on: boolean) => {
@@ -64,6 +98,7 @@ export function mountChrome(panel: HTMLElement): Chrome {
       // Everything but the flower goes at once, until the pointer moves.
       clearTimeout(timer);
       root.classList.add("idle");
+      anchor = pointer;
     } else {
       exitFullscreen();
       wake();
