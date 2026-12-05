@@ -76,12 +76,19 @@ body {
   padding: var(--space-5) var(--space-5) calc(var(--space-5) + 40px);
 }
 
+/* The still is the artwork, not a content image, so it gets no outline. Its
+   glow is baked into a square, and would stop at the square's edge in a
+   lighter box, so it fades into the page instead. The petals reach 84% of the
+   radius; the fade starts just past them. Browsers without WebGL2 are mostly
+   old Safari, which needs the prefix. */
 .still img {
   display: block;
   max-width: min(100%, 720px);
   max-height: 100%;
   height: auto;
   object-fit: contain;
+  -webkit-mask-image: radial-gradient(closest-side, var(--mask-shown) 86%, transparent);
+  mask-image: radial-gradient(closest-side, var(--mask-shown) 86%, transparent);
 }
 
 .still figcaption {

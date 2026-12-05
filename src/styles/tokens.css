@@ -58,6 +58,8 @@
   --ring: oklch(0.95 0.015 95 / 0.1);
   --shadow-panel: 0 0 0 1px var(--ring), 0 16px 48px -12px oklch(0 0 0 / 0.7), 0 4px 12px -4px oklch(0 0 0 / 0.5);
   --selection: oklch(0.9 0.06 125 / 0.3);
+  /* A mask reads only alpha, so any opaque colour means "fully shown". */
+  --mask-shown: var(--ground);
 
   /* Type: Atkinson Hyperlegible Next for the interface, Brygada 1918 italic
      for names, like the label on a herbarium sheet. */
