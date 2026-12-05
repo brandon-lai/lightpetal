@@ -65,7 +65,7 @@ void main() {
   uint s = uint(vSeed * 16777216.0);
 
   bool companion = vKind > 1.5 && vKind < 2.5;
-  bool petal = vKind < 1.5 || vKind > 4.5;
+  bool petal = vKind < 1.5 || (vKind > 4.5 && vKind < 5.5);
   vec3 col = companion ? uCol[4] : gradient(vT);
   // While closed, the whole bud is green-white.
   if (petal) col = mix(uCol[0], col, smoothstep(0.0, 0.35, uBloom));

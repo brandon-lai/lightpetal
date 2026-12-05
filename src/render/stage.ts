@@ -62,7 +62,7 @@ export type Uniforms = ReturnType<typeof makeUniforms>;
 
 function makeUniforms() {
   const v4 = () => new Vector4();
-  const f = { uPet: v4(), uRim: v4(), uSz: v4(), uDrop: v4(), uCup: v4(), uEdge: v4(), uEdge2: v4(), uOpen: v4(), uClosed: v4(), uCentre: v4(), uSwirl: v4(), uMotion: v4(), uShape2: v4(), uBack: v4(), uSepal: v4(), uSepal2: v4(), uStem: v4(), uRecept: v4() };
+  const f = { uPet: v4(), uRim: v4(), uSz: v4(), uDrop: v4(), uCup: v4(), uEdge: v4(), uEdge2: v4(), uOpen: v4(), uClosed: v4(), uCentre: v4(), uSwirl: v4(), uMotion: v4(), uShape2: v4(), uBack: v4(), uSepal: v4(), uSepal2: v4(), uStem: v4(), uRecept: v4(), uSeed: v4(), uSeed2: v4(), uPappus: v4(), uHead: v4() };
   return {
     uClock: { value: 0 },
     uGather: { value: 1 },
@@ -111,6 +111,10 @@ function makeUniforms() {
     uSepal2: { value: f.uSepal2 },
     uStem: { value: f.uStem },
     uRecept: { value: f.uRecept },
+    uSeed: { value: f.uSeed },
+    uSeed2: { value: f.uSeed2 },
+    uPappus: { value: f.uPappus },
+    uHead: { value: f.uHead },
     uFrame: { value: 1 },
   };
 }

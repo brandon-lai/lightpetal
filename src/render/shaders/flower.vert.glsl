@@ -13,7 +13,12 @@
 // edge. The outer petals also have backs: rounded tongues that run from the
 // rim down round a bowl to the receptacle, so the flower is closed underneath
 // and reads as a solid thing from any side. Below hang the sepals, the
-// receptacle and the stem. Method notes and sources are in CREDITS.md.
+// receptacle and the stem.
+//
+// Dandelion model (uForm 1): seeds on a spiral over a small dome, each a
+// slim achene, a long bare beak and a parachute of bristles (the pappus) at
+// its tip; the parachutes tile a sphere. The sepals are the bracts that wrap
+// the closed head. Method notes and sources are in CREDITS.md.
 
 precision highp float;
 precision highp int;
@@ -22,6 +27,9 @@ precision highp int;
 //   x >= 0      petal x (the innermost uPet.z make the centre). v in [0, 1] runs
 //               over its front from the rim inward; v < -0.5 is its back, with
 //               w = -v - 1 running from the rim (0) to the base (1).
+//               Dandelion: seed x. u >= 0 is on bristle floor(u * bristles) of
+//               its parachute, u in [-1, -0.5) on its beak, u in [-0.5, 0) on
+//               its achene; v runs along each, away from the head.
 //   x = -1      a companion astilbe point
 //   x = -2 - i  sepal i
 //   x = -60     the stem
@@ -74,6 +82,11 @@ uniform vec4 uSepal;   // count, length, width, angle (rad)
 uniform vec4 uSepal2;  // bend (rad), reflex, lobes, unused
 uniform vec4 uStem;    // radius, length, lean, unused
 uniform vec4 uRecept;  // receptacle radius, half height, unused, unused
+uniform vec4 uSeed;    // dandelion: reach (rad), irregularity, closed half-angle (rad), spread
+uniform vec4 uSeed2;   // dandelion: achene length, achene radius, beak length, unused
+uniform vec4 uPappus;  // dandelion: bristles, length, spread (rad), curl (rad)
+uniform vec4 uHead;    // dandelion: head height closed, open, unused, unused
+uniform float uForm;    // 0 layered, 1 dandelion
 uniform float uFrame;   // the preset's overall scale; 1 = the ranunculus
 uniform vec4 uBody;    // body radius (of the dome), light leaking through it, 0, 0
 uniform vec3 cameraPosition;
@@ -81,7 +94,7 @@ uniform vec3 cameraPosition;
 out float vT;        // 0 = centre .. 1 = outermost edge (colour gradient coordinate)
 out float vLight;    // geometric brightness before shimmer
 out float vSeed;
-out float vKind;     // 0 petal front, 1 centre, 2 companion, 4 sepal or stem, 5 petal back
+out float vKind;     // 0 petal front, 1 centre, 2 companion, 4 sepal or stem, 5 petal back, 6 dandelion seed or head
 out float vRim;      // 1 on an edge line, 0 deep in a face
 out float vTint;     // 0 the petal gradient .. 1 the foliage green
 out float vRipple;
@@ -491,9 +504,9 @@ vec3 sepalPoint(float i, float u, float v, Base b, out vec3 n, out float edge) {
   return mix(ph, pf, m);
 }
 
-// The stem: a slim column under the receptacle, flared at the neck, fading
-// out as it falls away. u is the angle round it, v the distance down.
-vec3 stemPoint(float u, float v, Base b, out vec3 n, out float fade) {
+// The stem: a slim column from `top` down, flared at the neck, fading out as
+// it falls away. u is the angle round it, v the distance down.
+vec3 stemPoint(float u, float v, float top, out vec3 n, out float fade) {
   float L = uStem.y;
   float d = v * L;
   float r = uStem.x * (1.0 + 0.6 * exp(-d / 0.12));
@@ -503,7 +516,7 @@ vec3 stemPoint(float u, float v, Base b, out vec3 n, out float fade) {
   vec3 radial = vec3(cos(ang), 0.0, sin(ang));
   n = radial;
   fade = exp(-d * 0.85);
-  return vec3(cos(la) * lean, b.yRec - uRecept.y * 1.2 - d, sin(la) * lean) + radial * r;
+  return vec3(cos(la) * lean, top - d, sin(la) * lean) + radial * r;
 }
 
 // The receptacle (a rose's hip): a small ellipsoid where the petals meet.
@@ -514,6 +527,132 @@ vec3 receptaclePoint(float u, float v, Base b, out vec3 n) {
   vec3 d = vec3(st * cos(u * PI), ct, st * sin(u * PI));
   n = normalize(d / r);
   return vec3(0.0, b.yRec - r.y * 0.6, 0.0) + d * r;
+}
+
+// ---- Dandelion clock (uForm 1) ----------------------------------------------
+
+// The head opens a little ahead of its seeds; the stalk lifts it as it does.
+float headOpen() {
+  return smooth01(uBloom * 1.4);
+}
+
+// Before any seed splays, the beaks lengthen and push the tuft up out of the
+// bracts.
+float headRipe() {
+  return smooth01(uBloom * 2.5);
+}
+
+vec3 headCentre() {
+  return vec3(0.0, mix(uHead.x, uHead.y, headOpen()), 0.0);
+}
+
+// The dome the seeds sit on: radius, half height.
+vec2 headRadii() {
+  return uRecept.xy * mix(0.75, 1.0, headOpen());
+}
+
+// The bracts wrap the closed head as a slim sheath, then fold back down the
+// stalk. They are the sepals, laid round this tall bud instead of a bowl.
+Base dandelionBase() {
+  Base b;
+  b.o = headOpen();
+  vec2 rr = headRadii();
+  b.R = mix(0.24, 0.3, b.o);
+  b.dep = mix(2.0, 1.0, b.o);
+  b.r = rr.x * 0.8;
+  b.th = PI - asin(clamp(b.r / b.R, 0.0, 0.9));
+  b.yRec = headCentre().y - rr.y * 0.55;
+  b.y = b.yRec - b.R * cos(b.th) * b.dep;
+  return b;
+}
+
+Base flowerBase() {
+  if (uForm > 0.5) return dandelionBase();
+  return baseState();
+}
+
+// The dome itself, bare once the seeds have gone.
+vec3 headPoint(float u, float v, out vec3 n) {
+  vec2 rr = headRadii();
+  float ct = 1.0 - 1.6 * v;
+  float st = sqrt(max(1.0 - ct * ct, 0.0));
+  vec3 d = vec3(st * cos(u * PI), ct, st * sin(u * PI));
+  n = d;
+  return headCentre() + d * rr.xyx;
+}
+
+struct Seed {
+  vec3 dir;    // its axis, out from the head
+  vec3 e1;     // two directions square to it
+  vec3 e2;
+  float o;     // how far it has opened
+  float size;
+};
+
+// Seed k. The seeds take equal shares of the head, from the top down to
+// uSeed.x, on a spiral (a Fibonacci sphere), so their parachutes tile it.
+// Closed, they stand in a bundle uSeed.z wide; they splay out top first,
+// a little at random.
+Seed seedState(float k) {
+  Seed sd;
+  float reach = max(uSeed.x, 0.1);
+  float n = max(uPet.x, 1.0);
+  float gap = sqrt(TAU * (1.0 - cos(reach)) / n);
+  float irr = uSeed.y;
+  float th = acos(clamp(1.0 - (1.0 - cos(reach)) * (k + 0.5) / n, -1.0, 1.0)) + irr * (petalHash(k, 11u) - 0.5) * gap;
+  float ph = k * uPet.y + uPet.w + irr * (petalHash(k, 12u) - 0.5) * gap / max(sin(th), 0.25);
+  float q = mix(th / reach, petalHash(k, 13u), 0.35);
+  sd.o = smooth01((uBloom - uSeed.w * q) / max(1.0 - uSeed.w, 0.05));
+  th = mix(th * uSeed.z / reach, th, sd.o);
+  sd.dir = sph(th, ph);
+  sd.e1 = vec3(cos(th) * cos(ph), -sin(th), cos(th) * sin(ph));
+  sd.e2 = vec3(-sin(ph), 0.0, cos(ph));
+  sd.size = 1.0 + irr * (petalHash(k, 14u) - 0.5) * 0.3;
+  return sd;
+}
+
+// A point on seed k at (u, v); see the particle layout at the top. Returns
+// the parachute's hub in hub, the direction of the line the point is on in
+// tang, the colour coordinate in t, and in part 0 for a bristle, 1 for the
+// beak, 2 for the achene.
+vec3 seedPoint(float k, float u, float v, Seed sd, out vec3 hub, out vec3 tang, out float t, out float part) {
+  vec2 rr = headRadii();
+  vec3 foot = headCentre() + sd.dir * rr.xyx;
+  float la = uSeed2.x * sd.size;
+  float lb = uSeed2.z * sd.size * mix(0.3, 1.0, headRipe());
+  hub = foot + sd.dir * (la + lb);
+  tang = sd.dir;
+  if (u < -0.5) {
+    part = 1.0;
+    t = mix(0.13, 0.5, v);
+    return foot + sd.dir * (la + v * lb);
+  }
+  if (u < 0.0) {
+    // A slim spindle, widest below its middle.
+    part = 2.0;
+    t = 0.12 * v;
+    float a = (u + 0.5) * 2.0 * TAU;
+    float r = uSeed2.y * sd.size * sin(PI * pow(v, 0.7));
+    return foot + sd.dir * (v * la) + (cos(a) * sd.e1 + sin(a) * sd.e2) * r;
+  }
+  part = 0.0;
+  t = mix(0.55, 1.0, v);
+  float nb = max(uPappus.x, 1.0);
+  float j = min(floor(u * nb), nb - 1.0);
+  uint bs = uint(k) * 131u + uint(j);
+  float psi = (j + 0.5 + 0.5 * (hash(bs, 3u) - 0.5)) * TAU / nb + petalHash(k, 15u) * TAU;
+  vec3 out1 = cos(psi) * sd.e1 + sin(psi) * sd.e2;
+  // The parachute opens last, as its seed settles. Each bristle is an arc
+  // whose angle from the beak runs from a0 at the hub to a0 - curl at the tip.
+  float po = smooth01((sd.o - 0.3) / 0.7);
+  float a0 = mix(0.05, uPappus.z, po) + 0.15 * (hash(bs, 5u) - 0.5) * po;
+  float curl = uPappus.w * po;
+  float len = uPappus.y * sd.size * (0.88 + 0.24 * hash(bs, 7u));
+  float a1 = a0 - curl * v;
+  float along = abs(curl) > 1e-3 ? (sin(a0) - sin(a1)) / curl : v * cos(a0);
+  float across = abs(curl) > 1e-3 ? (cos(a1) - cos(a0)) / curl : v * sin(a0);
+  tang = sd.dir * cos(a1) + out1 * sin(a1);
+  return hub + (sd.dir * along + out1 * across) * len;
 }
 
 // Astilbe sprays behind the flower, after the dried plumes in the reference
@@ -647,6 +786,14 @@ void main() {
   // brightness as the open flower.
   float opened = 1.0;
   bool companion = k > -1.5 && k < -0.5;
+  bool dandelion = uForm > 0.5;
+  // A dandelion seed moves as one piece: it drifts, and in the end flies off.
+  bool isSeed = dandelion && k > -0.5;
+  Seed sd;
+  vec3 hub = vec3(0.0);
+  vec3 tang = vec3(0.0, 1.0, 0.0);
+  float part = 0.0;
+  float flight = 0.0;
 
   if (companion) {
     // Companion astilbe.
@@ -664,7 +811,7 @@ void main() {
     kind = 4.0;
     t = 1.0;
     tint = 1.0;
-    Base b = baseState();
+    Base b = flowerBase();
     if (k > -59.5) {
       float edge;
       p = sepalPoint(-k - 2.0, u, v, b, n, edge);
@@ -676,17 +823,60 @@ void main() {
       opened = mix(0.35, 1.0, smooth01(uBloom * 1.6));
     } else if (k > -60.5) {
       float fade;
-      p = stemPoint(u, v, b, n, fade);
+      p = stemPoint(u, v, dandelion ? b.yRec : b.yRec - uRecept.y * 1.2, n, fade);
       // Eight ribs run down the stem.
       rim = 1.0 - smoothstep(0.0, 0.03, abs(fract(u * 4.0 + 0.5) - 0.5));
       baseLight = mix(0.07, 0.55, rim) * fade;
       sizeW = mix(1.0, 0.85, rim);
+      behind = 0.0;
+    } else if (dandelion) {
+      // The pale dome the seeds sit on.
+      p = headPoint(u, v, n);
+      kind = 6.0;
+      t = 0.0;
+      tint = 0.0;
+      baseLight = 0.2;
+      sizeW = 0.9;
       behind = 0.0;
     } else {
       p = receptaclePoint(u, v, b, n);
       baseLight = 0.1;
       sizeW = 0.95;
       behind = 0.0;
+    }
+  } else if (isSeed) {
+    // A dandelion seed: bristles a fine starburst, the beak a faint line,
+    // the achene a small, dense spindle at the heart.
+    kind = 6.0;
+    sd = seedState(k);
+    p = seedPoint(k, u, v, sd, hub, tang, t, part);
+    n = sd.dir;
+    rim = part < 0.5 ? smoothstep(0.85, 1.0, v) : 0.0;
+    // Some seeds catch more light than others, which sets each parachute
+    // apart from its neighbours.
+    baseLight = (part < 0.5 ? 0.5 : part < 1.5 ? 0.34 : 0.22) * (0.55 + 0.9 * petalHash(k, 16u));
+    // A parachute's bristles crowd together at its hub, and all of them
+    // crowd together in the closed tuft.
+    if (part < 0.5) baseLight *= mix(0.3, 1.0, smoothstep(0.0, 0.35, v)) * mix(0.45, 1.0, smooth01((sd.o - 0.3) / 0.7));
+    sizeW = part < 0.5 ? 0.75 : part < 1.5 ? 0.75 : 0.9;
+    behind = 0.75;
+    opened = sd.o;
+    // Loop mode: one by one the seeds let go and sail off on the wind,
+    // turning parachute-up as they go.
+    if (uFade > 0.0) {
+      flight = clamp((uFade - 0.6 * petalHash(k, 21u)) / 0.4, 0.0, 1.0);
+      vec3 ax = cross(sd.dir, vec3(0.0, 1.0, 0.0));
+      float sa = length(ax);
+      float turn = acos(clamp(sd.dir.y, -1.0, 1.0)) * smooth01(flight * 1.6);
+      if (sa > 1e-4) {
+        p = hub + rotAxis(p - hub, ax / sa, turn);
+        tang = rotAxis(tang, ax / sa, turn);
+      }
+      vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+      vec3 wind = normalize(right + vec3(0.0, 0.4, 0.0) + (vec3(petalHash(k, 22u), petalHash(k, 23u), petalHash(k, 24u)) - 0.5) * 0.7);
+      float go = flight * flight * (2.6 + 1.6 * petalHash(k, 25u)) + 0.25 * flight;
+      float flutter = 0.12 * flight * sin(flight * 9.0 + petalHash(k, 26u) * TAU);
+      p += wind * go + vec3(0.0, flutter, 0.0) + cross(wind, vec3(0.0, 1.0, 0.0)) * flutter * 0.7;
     }
   } else if (k < uPet.z - 0.5) {
     kind = 1.0;
@@ -742,10 +932,12 @@ void main() {
   float breath = 1.0 + uHold * uMotion.y * 0.012 * sin(uClock * TAU / 7.0);
   p *= breath;
 
-  // Drift: small, slow, per particle.
+  // Drift: small, slow, per particle; a dandelion seed drifts whole, so its
+  // parachute keeps its shape.
   float dr = uDrift * uMotion.x;
-  vec3 ph = vec3(hash(s, 61u), hash(s, 67u), hash(s, 71u)) * TAU;
-  vec3 rate = 0.18 + vec3(hash(s, 73u), hash(s, 79u), hash(s, 83u)) * 0.22;
+  uint ds = isSeed ? uint(k) * 2654435761u + 977u : s;
+  vec3 ph = vec3(hash(ds, 61u), hash(ds, 67u), hash(ds, 71u)) * TAU;
+  vec3 rate = 0.18 + vec3(hash(ds, 73u), hash(ds, 79u), hash(ds, 83u)) * 0.22;
   p += dr * 0.012 * sin(uClock * rate + ph);
   // Wind: toward the windy end the whole flower sways a little on its stem,
   // which bends more toward the head. The astilbe sways about its own base.
@@ -777,9 +969,12 @@ void main() {
   vec3 pr = rotAxis(p, vec3(0.0, 1.0, 0.0), swirl) * fr;
   p = mix(m, pr, g);
 
-  // Loop fade: particles drift down and away like drying petals.
-  if (uFade > 0.0) {
-    float f = smooth01(uFade * 1.4 - hash(s, 223u) * 0.4);
+  // Loop fade: particles drift down and away like drying petals. The seeds
+  // have their own flight (above); the dandelion's bare head and stalk fade
+  // once most have gone.
+  float fade = dandelion ? clamp((uFade - 0.45) / 0.55, 0.0, 1.0) : uFade;
+  if (fade > 0.0 && !isSeed) {
+    float f = smooth01(fade * 1.4 - hash(s, 223u) * 0.4);
     p.y -= f * f * (0.6 + hash(s, 227u) * 1.6);
     p.xz *= 1.0 + f * 0.25 * hash(s, 229u);
     p += f * 0.08 * vec3(sin(uClock * 0.3 + ph.x), 0.0, cos(uClock * 0.27 + ph.y));
@@ -799,7 +994,8 @@ void main() {
 
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
-  float occ = occludable * bodyOcclusion(p / uFrame, cameraPosition / uFrame, shrink) * (1.0 - uFade);
+  // A dandelion clock is open to the light; only the layered flowers hide their far side.
+  float occ = dandelion ? 0.0 : occludable * bodyOcclusion(p / uFrame, cameraPosition / uFrame, shrink) * (1.0 - uFade);
 
   // Lighting in view space: a soft key from the upper left, plus light
   // passing through thin petals seen edge-on (translucency).
@@ -815,7 +1011,12 @@ void main() {
   // A sheet of points seen edge-on stacks up along the line of sight and
   // glows brighter than the same sheet face-on; an opaque petal would not.
   // Thin it out by how edge-on the surface is.
-  if (!companion) light *= mix(1.0, mix(0.3, 1.0, smoothstep(0.05, 0.55, abs(facing))), mix(1.0, 0.6, rim));
+  if (isSeed) {
+    // The seeds are lines, not sheets: a line seen end-on piles its points
+    // into one dot, so each point dims by how end-on its line is.
+    float end = abs(dot(normalize(mat3(modelViewMatrix) * tang), vdir));
+    light *= mix(0.2, 1.0, sqrt(max(1.0 - end * end, 0.0)));
+  } else if (!companion) light *= mix(1.0, mix(0.3, 1.0, smoothstep(0.05, 0.55, abs(facing))), mix(1.0, 0.6, rim));
 
   // Depth cue: points behind the flower's middle are a little dimmer.
   vec4 centreView = modelViewMatrix * vec4(0.0, 0.25 * fr, 0.0, 1.0);
@@ -838,7 +1039,8 @@ void main() {
   float moteVis = isMote * uMoteGlow * (1.0 - g);
   float vis = companion ? g : max(arrive, moteVis);
   light = companion ? light * g : light * arrive + 0.5 * moteVis;
-  if (uFade > 0.0) light *= 1.0 - smooth01(uFade * 1.25 - hash(s, 233u) * 0.25);
+  if (isSeed) light *= 1.0 - smoothstep(0.55, 1.0, flight);
+  else if (fade > 0.0) light *= 1.0 - smooth01(fade * 1.25 - hash(s, 233u) * 0.25);
 
   float px = uPixelScale / max(-mv.z, 0.05);
   float size = 0.0105 * uSize * sizeW * px;

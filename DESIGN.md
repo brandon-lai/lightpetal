@@ -194,7 +194,7 @@ components:
 
 Those span paper, glass and light, and plant and cloth. The vitrine with its small printed label carries the mechanism best. The flower is the only light source, and everything else is the label card beside it. The binomial is set in italic because botanical names are, and the panel reads as the specimen card you'd turn over to find the details.
 
-**Signature: light on the petal edges.** Most particles sit on the petal rims, so each ring of the ranunculus reads as a fine line of light with a dimmer, softer face beneath it. Petals seen edge-on let more light through, a grazing-angle translucency term that stands in for the crepe-paper glow of thin petals. Additive blending plus a capped bloom pass lets the dense centre glow on its own. This is what someone describes an hour later, and the interface never competes with it.
+**Signature: light on the petal edges.** Most particles sit on the petal rims, so each ring of the ranunculus reads as a fine line of light with a dimmer stipple beneath it. Every point is a crisp dot; nothing in the flower is blurred. Petals seen edge-on let more light through, a grazing-angle translucency term that stands in for the crepe-paper glow of thin petals. Additive blending plus a capped bloom pass lets the dense centre glow on its own. This is what someone describes an hour later, and the interface never competes with it.
 
 **Mirror test.** A neighbouring "generative flower" PRD would land on black, neon, mono and glass. Three decisions changed:
 - The accent is the bud's own green-white (#d5e6bb), sampled from the flower, not a neon.
@@ -277,9 +277,9 @@ The panel's backdrop stays transparent, so the flower keeps shimmering behind it
 
 **In the flower**, depth is light:
 - additive points;
-- a dome occluder that hides the far side;
-- particles farther from the camera are dimmer and softer;
-- the PRD's bloom pass (UnrealBloomPass: strength soft-capped at 0.95, radius 0.2, threshold 0.5) lets dense regions glow by themselves.
+- an occluder, a dome over the top and a bowl under it, that hides whatever the flower's own body hides, from above or below;
+- points behind the flower's middle are a little dimmer, never softer;
+- the PRD's bloom pass (UnrealBloomPass: strength soft-capped at 0.95, radius 0, threshold 0.5, weighted toward its finest levels) makes the densest points glint, without a halo.
 
 Film grain (1.8%) lives in the final pass and fades out above dark tones, so it sits *under* the glow rather than on top of it.
 
@@ -311,9 +311,15 @@ Icons are drawn for this product on a 24 px grid: a 1.75 stroke, round caps and 
 | Gathering | 2 to 6 s | The motes pull into a small green-white bud. |
 | Opening | 6 to 30 s | Rings peel back outside-in along the spiral; inner rings open less, and the centre stays closed. |
 | Holding | after 30 s | A breath every 7 s (the PRD asks for 6 to 8 s). Every point twinkles at its own rate and phase, with a rare sparkle and a slow drift. |
-| Fading | loop and play-once | Petals loosen, and points drift down and dim like drying stock. Then a new bud gathers. |
+| Fading | loop and play-once | Petals loosen, and points drift down and dim like drying stock. A dandelion's seeds instead let go one by one and sail off on the wind, turning parachute-up, and then the bare head fades. Then a new bud gathers. |
 
-The dark and gathering beats are clamped rather than scaled, so a 120 s bloom doesn't open with eight seconds of black. Other timings:
+The dark and gathering beats are clamped rather than scaled, so a 120 s bloom doesn't open with eight seconds of black.
+
+**The dandelion's opening** follows a real clock: the closed head is a white tuft in its bracts, and the beaks lengthen to lift it out. Then the seeds splay, top first and a little at random, from a brush to an umbrella to a ball, and each parachute unfolds last. The bracts fold back down the stalk as it opens.
+
+**Auto-orbit** turns the flower once about every three minutes, and every 64 s it sways the tilt 34° toward a side view and back, so the underside comes round without a drag.
+
+Other timings:
 - A tap sends a ripple of brightness that lives for 4 s.
 - The cursor parts nearby points with an 80 ms attack and a 0.9 s release.
 

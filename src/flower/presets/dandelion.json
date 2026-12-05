@@ -1,0 +1,69 @@
+{
+  "id": "dandelion",
+  "name": "Dandelion clock",
+  "binomial": "Taraxacum officinale",
+  "form": "dandelion",
+  "scale": 1.22,
+  "light": {
+    "gain": 1.35
+  },
+  "motion": {
+    "drift": 1,
+    "breath": 0.8
+  },
+  "seeds": {
+    "count": 120,
+    "spiralDegrees": 137.508,
+    "reachDegrees": 128,
+    "irregularity": 0.35
+  },
+  "achene": {
+    "length": 0.15,
+    "radius": 0.022
+  },
+  "beak": {
+    "length": 0.46
+  },
+  "pappus": {
+    "bristles": 16,
+    "length": 0.27,
+    "spreadDegrees": 74,
+    "curlDegrees": 14
+  },
+  "opening": {
+    "spread": 0.35,
+    "closedDegrees": 12,
+    "closedHeight": -0.45,
+    "height": -0.02
+  },
+  "sepals": {
+    "count": 18,
+    "length": 0.6,
+    "width": 0.18,
+    "angleDegrees": -72,
+    "bendDegrees": -18,
+    "reflex": 1,
+    "lobes": 0
+  },
+  "receptacle": {
+    "radius": 0.1,
+    "length": 0.085
+  },
+  "stem": {
+    "radius": 0.05,
+    "length": 3.2,
+    "lean": 0.08
+  },
+  "colors": {
+    "centre": "#C9BA91",
+    "inner": "#E3E1D2",
+    "middle": "#EDF8FA",
+    "outer": "#F6FCFF",
+    "foliage": "#7E9A7A"
+  },
+  "density": {
+    "pappus": 0.7,
+    "beak": 0.17,
+    "foliage": 0.09
+  }
+}

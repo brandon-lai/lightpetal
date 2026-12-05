@@ -4,10 +4,11 @@
 //
 // A preset names its `form`, the model the vertex shader builds it with:
 //   layered        nested petals on a dome (ranunculus, peony, rose)
+//   dandelion      a seed head: parachutes on long beaks round a small dome
 // Every form shares the parts below the flower (sepals, receptacle, stem),
 // its size, light, motion and colours.
 
-export type FlowerForm = "layered";
+export type FlowerForm = "layered" | "dandelion";
 export type OpeningOrder = "outsideIn" | "insideOut";
 export type CentreType = "closedBud" | "fullCentre" | "none";
 
@@ -71,6 +72,10 @@ interface PresetBase {
     middle: string;
     outer: string;
     foliage: string;
+  };
+  density: {
+    /** Share of particles on the sepals, receptacle and stem. */
+    foliage: number;
   };
 }
 
@@ -178,12 +183,67 @@ export interface LayeredPreset extends PresetBase {
     outer: number;
     /** Share of particles on the petal backs underneath. */
     back: number;
-    /** Share of particles on the sepals, receptacle and stem. */
     foliage: number;
   };
 }
 
-export type FlowerPreset = LayeredPreset;
+/**
+ * A dandelion clock. Each seed (an achene) sits on the dome of the head and
+ * carries a long, bare beak with a parachute (the pappus) at its tip: a ring
+ * of fine bristles. The seeds follow a spiral over the head, so their
+ * parachutes tile a sphere. The `sepals` are the bracts that wrap the closed
+ * head and fold back down the stalk as it opens; the `receptacle` is the
+ * dome the seeds sit on.
+ */
+export interface DandelionPreset extends PresetBase {
+  form: "dandelion";
+  seeds: {
+    count: number;
+    /** Divergence angle between neighbours, degrees. The golden angle is 137.508. */
+    spiralDegrees: number;
+    /** How far down the head the seeds reach, degrees from the top. */
+    reachDegrees: number;
+    /** Per-seed randomness in direction and size, 0..1. */
+    irregularity: number;
+  };
+  /** The seed itself, a slim spindle at the foot of the beak. */
+  achene: {
+    length: number;
+    radius: number;
+  };
+  /** The bare stalk from the seed up to its parachute. */
+  beak: {
+    length: number;
+  };
+  /** The parachute. */
+  pappus: {
+    bristles: number;
+    length: number;
+    /** Angle between a bristle and the beak once open, degrees: 90 is flat. */
+    spreadDegrees: number;
+    /** How far each bristle curls back toward the beak along its length, degrees. */
+    curlDegrees: number;
+  };
+  opening: {
+    /** 0..0.9: how much of the opening is spent staggering the seeds, top first. */
+    spread: number;
+    /** Half-angle of the bundle of seeds in the closed head, degrees. */
+    closedDegrees: number;
+    /** Height of the head's centre, closed and open. */
+    closedHeight: number;
+    height: number;
+  };
+  /** Where the particles go. The achenes take what is left. */
+  density: {
+    /** Share on the parachutes' bristles. */
+    pappus: number;
+    /** Share on the beaks. */
+    beak: number;
+    foliage: number;
+  };
+}
+
+export type FlowerPreset = LayeredPreset | DandelionPreset;
 
 type Range = readonly [number, number];
 
@@ -204,6 +264,7 @@ const COMMON_RANGES: Record<string, Range> = {
   "stem.radius": [0, 0.3],
   "stem.length": [0, 6],
   "stem.lean": [-0.5, 0.5],
+  "density.foliage": [0, 0.3],
 };
 
 const FORM_RANGES: Record<FlowerForm, Record<string, Range>> = {
@@ -244,12 +305,31 @@ const FORM_RANGES: Record<FlowerForm, Record<string, Range>> = {
     "density.rim": [0, 0.95],
     "density.outer": [0.1, 2],
     "density.back": [0, 0.5],
-    "density.foliage": [0, 0.3],
+  },
+  dandelion: {
+    "seeds.count": [20, 600],
+    "seeds.spiralDegrees": [30, 180],
+    "seeds.reachDegrees": [30, 180],
+    "seeds.irregularity": [0, 1],
+    "achene.length": [0, 0.5],
+    "achene.radius": [0, 0.1],
+    "beak.length": [0, 1],
+    "pappus.bristles": [3, 64],
+    "pappus.length": [0.05, 0.8],
+    "pappus.spreadDegrees": [0, 120],
+    "pappus.curlDegrees": [-90, 90],
+    "opening.spread": [0, 0.9],
+    "opening.closedDegrees": [0, 60],
+    "opening.closedHeight": [-1, 1],
+    "opening.height": [-1, 1],
+    "density.pappus": [0, 0.95],
+    "density.beak": [0, 0.5],
   },
 };
 
 const FORM_PAIRS: Record<FlowerForm, string[]> = {
   layered: ["shape.rimPolarDegrees", "shape.petalWidthDegrees", "shape.sideDropDegrees", "shape.bandDegrees", "cupDepth", "edge.ruffle", "opening.closedPolarDegrees", "centre.rimPolarDegrees"],
+  dandelion: [],
 };
 
 const FORMS = Object.keys(FORM_RANGES) as FlowerForm[];
@@ -296,6 +376,10 @@ export function validatePreset(raw: unknown, source = "preset"): FlowerPreset {
     const count = get(raw, "petals.count");
     const centre = get(raw, "centre.petals");
     if (typeof count === "number" && typeof centre === "number" && centre >= count) problems.push("centre.petals must be fewer than petals.count");
+  }
+  if (form === "dandelion") {
+    const shares = ["density.pappus", "density.beak", "density.foliage"].map((key) => get(raw, key));
+    if (shares.every((x) => typeof x === "number") && (shares as number[]).reduce((a, b) => a + b) > 1) problems.push("density.pappus, density.beak and density.foliage must add up to 1 or less");
   }
   if (problems.length) throw new Error(`${source}: ${problems.join("; ")}`);
   return p;

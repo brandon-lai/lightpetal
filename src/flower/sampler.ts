@@ -15,7 +15,7 @@
 // side.
 
 import { lowbias32, rand } from "./hash";
-import type { FlowerPreset } from "./schema";
+import type { DandelionPreset, FlowerPreset, LayeredPreset } from "./schema";
 
 /** Astilbe particles, stored ahead of the flower so the flower stays a prefix. */
 export const COMPANION_COUNT = 12000;
@@ -31,7 +31,7 @@ export interface PetalInfo {
 }
 
 /** Mirrors petalPoint() in flower.vert.glsl closely enough to weight petals by size. */
-export function petalInfo(p: FlowerPreset): PetalInfo[] {
+export function petalInfo(p: LayeredPreset): PetalInfo[] {
   const n = p.petals.count;
   const nC = p.centre.type === "none" ? 0 : p.centre.petals;
   const lerp = (pair: [number, number], t: number) => (pair[0] + (pair[1] - pair[0]) * t) * D2R;
@@ -65,7 +65,7 @@ export function petalHash(k: number, salt: number): number {
  * The outer petals' backs at full bloom, mirroring backWeight(), backPoint()
  * and backCover() in flower.vert.glsl, so points go only where a back shows.
  */
-export function backModel(p: FlowerPreset) {
+export function backModel(p: LayeredPreset) {
   const n = p.petals.count;
   const nC = p.centre.type === "none" ? 0 : p.centre.petals;
   const irr = p.shape.irregularity;
@@ -173,6 +173,86 @@ export interface Sampler {
 }
 
 export function createSampler(p: FlowerPreset, seed: number): Sampler {
+  return { preset: p, seed, fill: p.form === "dandelion" ? dandelionFill(p, seed) : layeredFill(p, seed) };
+}
+
+type Fill = Sampler["fill"];
+
+/**
+ * The sepals, stem and receptacle, which every form shares. `part` (0..1)
+ * picks which; the rest are this particle's random numbers. Returns the
+ * particle's (part, u, v).
+ */
+function foliageSampler(p: FlowerPreset, seed: number) {
+  // The stem fades as it falls away, so its points thin out with it.
+  const stemV = sampler1d((v) => 0.12 + Math.exp(-v * p.stem.length * 0.7));
+  // A sepal is widest a little below its middle.
+  const sepalV = sampler1d((v) => Math.pow(Math.max(Math.sin(Math.PI * Math.pow(v, 0.65)), 0), 0.9) + 0.04);
+  return (i: number, part: number, r1: number, u: number, r3: number): [number, number, number] => {
+    const mode = rand(seed, i, 4);
+    if (part < 0.55) {
+      // A sepal: its outline, its midrib and a stipple between.
+      const k = -2 - Math.min(p.sepals.count - 1, Math.floor(r1 * p.sepals.count));
+      if (mode < 0.35) return [k, (u < 0 ? -1 : 1) * (0.97 + 0.03 * rand(seed, i, 5)), r3];
+      if (mode < 0.5) u = (rand(seed, i, 5) - 0.5) * 0.04;
+      return [k, u, sepalV(r3)];
+    }
+    if (part < 0.9) {
+      // The stem: eight ribs and a stipple between.
+      if (mode < 0.45) u = Math.round(r1 * 8) / 4 - 1 + (rand(seed, i, 5) - 0.5) * 0.012;
+      return [-60, u, stemV(r3)];
+    }
+    return [-61, u, r3];
+  };
+}
+
+/**
+ * A dandelion clock. Seed k's points: on bristle floor(u * bristles) of its
+ * parachute for u >= 0, on its beak for u in [-1, -0.5), on the achene for
+ * u in [-0.5, 0); v runs along each from the head outward.
+ */
+function dandelionFill(p: DandelionPreset, seed: number): Fill {
+  const foliage = foliageSampler(p, seed);
+  const n = p.seeds.count;
+  const fol = p.density.foliage;
+  const pappus = p.density.pappus;
+  const beak = p.density.beak;
+  return (out, from, to) => {
+    for (let i = from; i < to; i++) {
+      const o = (COMPANION_COUNT + i) * 4;
+      const r0 = rand(seed, i, 0);
+      const r1 = rand(seed, i, 1);
+      const r2 = rand(seed, i, 2);
+      const r3 = rand(seed, i, 3);
+      let k: number;
+      let u: number;
+      let v: number;
+      if (r0 < fol) {
+        [k, u, v] = foliage(i, r0 / fol, r1, r2 * 2 - 1, r3);
+      } else {
+        k = Math.min(n - 1, Math.floor(r1 * n));
+        if (r0 < fol + pappus) {
+          u = r2;
+          // A little more toward the tips, where the bristles spread apart.
+          v = Math.pow(r3, 0.8);
+        } else if (r0 < fol + pappus + beak) {
+          u = -1 + 0.5 * r2;
+          v = r3;
+        } else {
+          u = -0.5 + 0.5 * r2;
+          v = r3;
+        }
+      }
+      out[o] = k;
+      out[o + 1] = u;
+      out[o + 2] = v;
+      out[o + 3] = Math.floor(rand(seed, i, 6) * SEED_SCALE) / SEED_SCALE;
+    }
+  };
+}
+
+function layeredFill(p: LayeredPreset, seed: number): Fill {
+  const foliage = foliageSampler(p, seed);
   const info = petalInfo(p);
   const nC = p.centre.type === "none" ? 0 : p.centre.petals;
   const density = (t: number) => (1.3 - 0.3 * smoothstep(0, 0.5, t)) * (1 + (p.density.outer - 1) * smoothstep(0.6, 1, t));
@@ -189,107 +269,79 @@ export function createSampler(p: FlowerPreset, seed: number): Sampler {
   const foliageShare = p.density.foliage;
   const backShare = backPetals.length > 0 ? p.density.back : 0;
   const frontFrom = centreShare + foliageShare + backShare;
-  // The stem fades as it falls away, so its points thin out with it.
-  const stemV = sampler1d((v) => 0.12 + Math.exp(-v * p.stem.length * 0.7));
-  // A sepal is widest a little below its middle.
-  const sepalV = sampler1d((v) => Math.pow(Math.max(Math.sin(Math.PI * Math.pow(v, 0.65)), 0), 0.9) + 0.04);
 
-  return {
-    preset: p,
-    seed,
-    fill(out, from, to) {
-      for (let i = from; i < to; i++) {
-        const o = (COMPANION_COUNT + i) * 4;
-        const r0 = rand(seed, i, 0);
-        const r1 = rand(seed, i, 1);
-        let u = rand(seed, i, 2) * 2 - 1;
-        const r3 = rand(seed, i, 3);
-        let k: number;
-        let v: number;
-        if (r0 < centreShare) {
-          // The closed centre: dense, small points, edges a little favoured.
-          k = Math.min(nC - 1, Math.floor(r1 * nC));
-          v = r3 < 0.45 ? r3 * r3 * 0.09 : (r3 - 0.45) / 0.55;
-        } else if (r0 < centreShare + foliageShare) {
-          const part = (r0 - centreShare) / foliageShare;
-          const mode = rand(seed, i, 4);
-          if (part < 0.55) {
-            // A sepal: its outline, its midrib and a stipple between.
-            k = -2 - Math.min(p.sepals.count - 1, Math.floor(r1 * p.sepals.count));
-            if (mode < 0.35) {
-              u = (u < 0 ? -1 : 1) * (0.97 + 0.03 * rand(seed, i, 5));
-              v = r3;
-            } else {
-              if (mode < 0.5) u = (rand(seed, i, 5) - 0.5) * 0.04;
-              v = sepalV(r3);
-            }
-          } else if (part < 0.9) {
-            // The stem: eight ribs and a stipple between.
-            k = -60;
-            if (mode < 0.45) u = Math.round(r1 * 8) / 4 - 1 + (rand(seed, i, 5) - 0.5) * 0.012;
-            v = stemV(r3);
+  return (out, from, to) => {
+    for (let i = from; i < to; i++) {
+      const o = (COMPANION_COUNT + i) * 4;
+      const r0 = rand(seed, i, 0);
+      const r1 = rand(seed, i, 1);
+      let u = rand(seed, i, 2) * 2 - 1;
+      const r3 = rand(seed, i, 3);
+      let k: number;
+      let v: number;
+      if (r0 < centreShare) {
+        // The closed centre: dense, small points, edges a little favoured.
+        k = Math.min(nC - 1, Math.floor(r1 * nC));
+        v = r3 < 0.45 ? r3 * r3 * 0.09 : (r3 - 0.45) / 0.55;
+      } else if (r0 < centreShare + foliageShare) {
+        [k, u, v] = foliage(i, (r0 - centreShare) / foliageShare, r1, u, r3);
+      } else if (r0 < frontFrom) {
+        // The back of an outer petal: its outline, a few veins and a
+        // stipple thinning toward the base. A point a petal further out
+        // would hide is placed again, up to seven times.
+        const mode = rand(seed, i, 4);
+        let pk = r1;
+        let w = r3;
+        k = backPetals[0]!;
+        for (let a = 0; a < 8; a++) {
+          if (a > 0) {
+            pk = rand(seed, i, 6 + a * 4);
+            u = rand(seed, i, 7 + a * 4) * 2 - 1;
+            w = rand(seed, i, 8 + a * 4);
+          }
+          const jit = rand(seed, i, 9 + a * 4);
+          k = backPetals[pick(backCdf, pk)]!;
+          if (mode < 0.12) {
+            // The tip.
+            w *= 0.012;
+          } else if (mode < 0.3) {
+            u = (u < 0 ? -1 : 1) * (0.97 + 0.03 * jit);
+          } else if (mode < 0.42) {
+            // Five veins, 0.3 apart.
+            u = (Math.min(4, Math.floor((u + 1) * 2.5)) - 2) * 0.3 + (jit - 0.5) * 0.02;
+            w = 1 - Math.sqrt(1 - w);
           } else {
-            k = -61;
-            v = r3;
+            w = 1 - Math.sqrt(1 - w);
           }
-        } else if (r0 < frontFrom) {
-          // The back of an outer petal: its outline, a few veins and a
-          // stipple thinning toward the base. A point a petal further out
-          // would hide is placed again, up to seven times.
-          const mode = rand(seed, i, 4);
-          let pk = r1;
-          let w = r3;
-          k = backPetals[0]!;
-          for (let a = 0; a < 8; a++) {
-            if (a > 0) {
-              pk = rand(seed, i, 6 + a * 4);
-              u = rand(seed, i, 7 + a * 4) * 2 - 1;
-              w = rand(seed, i, 8 + a * 4);
-            }
-            const jit = rand(seed, i, 9 + a * 4);
-            k = backPetals[pick(backCdf, pk)]!;
-            if (mode < 0.12) {
-              // The tip.
-              w *= 0.012;
-            } else if (mode < 0.3) {
-              u = (u < 0 ? -1 : 1) * (0.97 + 0.03 * jit);
-            } else if (mode < 0.42) {
-              // Five veins, 0.3 apart.
-              u = (Math.min(4, Math.floor((u + 1) * 2.5)) - 2) * 0.3 + (jit - 0.5) * 0.02;
-              w = 1 - Math.sqrt(1 - w);
-            } else {
-              w = 1 - Math.sqrt(1 - w);
-            }
-            if (back.cover(k, u, w) < 0.5) break;
-          }
-          v = -1 - w;
-        } else if (r0 < frontFrom + (1 - frontFrom) * rimShare) {
-          const j = pick(rimCdf, r1);
-          k = nC + j;
-          // A crisp line: a thin strip right at the rim.
-          v = r3 * r3 * 0.035;
-        } else {
-          const j = pick(faceCdf, r1);
-          k = nC + j;
-          // Deeper face is mostly hidden under the next petals in, so fewer
-          // points go there.
-          v = Math.pow(r3, 1.4);
-          // Crepe: part of each outer petal's face lines up along fine radial
-          // striations, the way crinkled tissue catches light.
-          const t = info[j]!.t;
-          const share = crepe * 0.5 * smoothstep(0.45, 0.95, t);
-          if (rand(seed, i, 4) < share) {
-            const lines = 15;
-            u = (Math.round(u * lines) + (rand(seed, i, 5) - 0.5) * 0.18) / lines;
-            u = Math.max(-1, Math.min(1, u));
-          }
+          if (back.cover(k, u, w) < 0.5) break;
         }
-        out[o] = k;
-        out[o + 1] = u;
-        out[o + 2] = v;
-        out[o + 3] = Math.floor(rand(seed, i, 6) * SEED_SCALE) / SEED_SCALE;
+        v = -1 - w;
+      } else if (r0 < frontFrom + (1 - frontFrom) * rimShare) {
+        const j = pick(rimCdf, r1);
+        k = nC + j;
+        // A crisp line: a thin strip right at the rim.
+        v = r3 * r3 * 0.035;
+      } else {
+        const j = pick(faceCdf, r1);
+        k = nC + j;
+        // Deeper face is mostly hidden under the next petals in, so fewer
+        // points go there.
+        v = Math.pow(r3, 1.4);
+        // Crepe: part of each outer petal's face lines up along fine radial
+        // striations, the way crinkled tissue catches light.
+        const t = info[j]!.t;
+        const share = crepe * 0.5 * smoothstep(0.45, 0.95, t);
+        if (rand(seed, i, 4) < share) {
+          const lines = 15;
+          u = (Math.round(u * lines) + (rand(seed, i, 5) - 0.5) * 0.18) / lines;
+          u = Math.max(-1, Math.min(1, u));
+        }
       }
-    },
+      out[o] = k;
+      out[o + 1] = u;
+      out[o + 2] = v;
+      out[o + 3] = Math.floor(rand(seed, i, 6) * SEED_SCALE) / SEED_SCALE;
+    }
   };
 }
 

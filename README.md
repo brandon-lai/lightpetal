@@ -14,10 +14,11 @@ Open the page and wait. There's no landing copy and no button to press.
 2. **Gathering (2–6 s).** The motes pull together into a small, tight, green-white bud.
 3. **Opening (6–30 s).** Petals peel back from the outside in, ring by ring, along the golden-angle spiral. Inner rings open less, and the centre stays closed.
 4. **Holding.** The flower breathes, a slow scale pulse every 7 s, while each point twinkles on its own rhythm.
-5. **Fading** (loop mode only). Petals loosen, drift down and dim, like drying stock, and a new bud gathers.
+5. **Fading** (loop mode only). Petals loosen, drift down and dim, like drying stock, and a new bud gathers. A dandelion clock's seeds instead let go one by one and sail off on the wind, then its bare head fades.
 
 **Interaction**
-- Drag to turn the flower. Scroll or pinch to come closer.
+- Drag to turn the flower, all the way round and underneath. Scroll or pinch to come closer.
+- While auto-orbit turns the flower, its tilt also sways 34° toward a side view and back every 64 s, so the sepals and stem come into view.
 - Points near the cursor or finger part, then settle back.
 - A tap or click sends a soft ripple of light through the petals.
 - <kbd>Space</kbd> plays the bloom again from the bud, and <kbd>Enter</kbd> sends a ripple out from the heart of the flower. The flower itself is a Tab stop, so both keys work again after a trip through the settings.
@@ -77,9 +78,9 @@ The page title carries the PRD's subtitle: "Lightpetal: a flower made of light".
 
 **Sampling.** The CPU samples each particle once at load and stores only a petal index, (u, v) on the petal and a seed.
 
-**The vertex shader** builds every petal from the preset and does:
+**The vertex shader** builds the whole flower from the preset (petals and their backs, sepals and stem, or a dandelion's seeds) and does:
 - the opening, from one bloom value with a per-ring delay;
-- the coverage by nearer petals;
+- the coverage by nearer petals, and the flower's body hiding its own far side;
 - the crease shadow, drift, breathing, pointer push and ripple;
 - the depth cue.
 
@@ -96,11 +97,19 @@ This is the craft guide's non-React path, and the token discipline is the same a
 
 ### The flower
 
-**Edge weighting, the PRD's key decision.** About half of the non-centre points sit on petal rims, and the faces are a dim, soft haze. Bright, evenly filled faces read as a fuzzy ball in every test render.
+**Edge weighting, the PRD's key decision.** About half of the non-centre points sit on petal rims, and the faces are a dim stipple. Bright, evenly filled faces read as a fuzzy ball in every test render.
 
 **Petals.** Petals span an arc of azimuth with the rim along a line of latitude. That's what turns the dome into the contour-line rings in the reference photos; cap-shaped petals read as a pinecone.
 
 **Coverage.** Each point checks the petals that can overlap it in a golden-angle spiral: k − 2, 3, 5, 8, 13, 21 and 34, the Fibonacci neighbours. Covered points dim rather than vanish, because a thin petal lets some light through. That leaves scalloped arcs with a crease shadow under each rim.
+
+**Whole in 3D.** The flower is drawn all the way round, not as a dome seen from above:
+- The outer petals' backs close the flower underneath into a bowl, outlined in light and greening toward the base.
+- Below the bowl sit the sepals, a receptacle and a stem that fades as it falls away. The sepals wrap the bud, then peel back as it opens; a rose's are feathered.
+- An analytic occluder, a dome over the top and a bowl under it, dims whatever the flower's own body hides, so neither side shows through the other.
+- The camera tilts from 4° to 176°, from nearly overhead to nearly underneath.
+
+**Crisp, not blurred.** Every point is a hard-edged dot at every depth. The soft haze on the faces, the blur on the far side and the wide bloom halo are gone. The faces are a stipple, and the bloom only glints on the densest points.
 
 **90 petals, not the PRD's starting 120.** The PRD says "start with about 120 and adjust by eye". With a fixed number of points, more petals means fewer points on each rim. In an A/B at 1440 px with 80,000 points and at 390 px with 30,000, 120 petals crowded the rings together and broke the phone's rims into dotted lines. At 90, each ring stays one continuous line of light, and the flower is calmer.
 
@@ -116,15 +125,15 @@ This is the craft guide's non-React path, and the token discipline is the same a
 
 ### Light, glow and calm
 
-**Glow.** Additive points plus UnrealBloomPass (strength 0.45, radius 0.2, threshold 0.5), so the dense centre glows by itself. The glow setting is soft-capped with `0.95·tanh(glow·gain·0.8/0.95)`, so no setting or look washes the flower out.
+**Glow.** Additive points plus UnrealBloomPass (strength 0.45, radius 0, threshold 0.5), weighted toward its finest levels, so the densest points glint without a halo. The glow setting is soft-capped with `0.95·tanh(glow·gain·0.8/0.95)`, so no setting or look washes the flower out.
 
 **OLED and LCD.** The PRD asks for testing on both, which this build could not do: it was made on one MacBook display. So the cap errs low. **Check the default glow on an OLED phone and an LCD laptop before launch.**
 
 **Grain.** Very light film grain (amplitude 0.018) sits under the glow and fades out above dark tones, so the flower stays clean.
 
-**Depth cue.** Points farther from the camera are dimmer and softer.
+**Depth cue.** Points behind the flower's middle are a little dimmer, but just as sharp.
 
-**Framing.** The camera frames every flower to the same radius: 70% of the shorter half-screen on a landscape screen, rising to 80% on a phone. The ruffled outer tips reach about 1.1 times that radius, so a phone keeps a margin of about 5% each side. Before this, a 390 px phone used 88% and the tips touched the edges. Each preset's `shape.scale` evens out how far its petals reach, measured at full bloom: the peony is 0.9, so its tips no longer run off a phone or tablet. The scale shrinks only the gathered flower, with point size to match, as if the camera had stepped back. Flowers switch while every point is a scattered mote, so the change never shows.
+**Framing.** The camera frames every flower to the same radius: 70% of the shorter half-screen on a landscape screen, rising to 80% on a phone. The ruffled outer tips reach about 1.1 times that radius, so a phone keeps a margin of about 5% each side. Before this, a 390 px phone used 88% and the tips touched the edges. Each preset's `scale` evens out how far its petals reach, measured at full bloom: the peony is 0.9, so its tips no longer run off a phone or tablet. The scale shrinks only the gathered flower, with point size to match, as if the camera had stepped back. Flowers switch while every point is a scattered mote, so the change never shows.
 
 **Twinkle.** Each point twinkles at its own rate and phase, with a rare bright sparkle.
 
@@ -196,7 +205,7 @@ Every setting and the seed live in the query string, and only values that differ
 | Key | Meaning | Values | Default |
 | --- | --- | --- | --- |
 | `seed` | random seed | integer, 0 < seed < 2³¹ | random per visit |
-| `flower` | flower preset | `ranunculus`, `peony`, `rose` | `ranunculus` |
+| `flower` | flower preset | `ranunculus`, `dandelion`, `peony`, `rose` | `ranunculus` |
 | `look` | look | `natural`, `moonlight`, `ember`, `monochrome` | `natural` |
 | `n` | particle count, in steps of 1,000 | 10,000–300,000 | 80,000 desktop, 30,000 phone and small tablet |
 | `size` | particle size | 0.3–3 | 1 |
@@ -209,7 +218,7 @@ Every setting and the seed live in the query string, and only values that differ
 | `c2` | edge colour override | hex without `#` | the look's own |
 | `orbit` | `orbit=0` turns auto-orbit off | `0` | on |
 | `comp` | `comp=1` shows the astilbe sprays | `1` | off |
-| `cam` | camera: azimuth, elevation, zoom | −180..180, 4..84, 0.5..1.8 | only while auto-orbit is off |
+| `cam` | camera: azimuth, elevation, zoom | −180..180, 4..176, 0.5..1.8 | only while auto-orbit is off |
 
 Example: <https://lightpetal.vercel.app/?seed=4242&flower=rose&look=ember&orbit=0&cam=30,40,1.2>
 
@@ -226,24 +235,39 @@ Example: <https://lightpetal.vercel.app/?seed=4242&flower=rose&look=ember&orbit=
 
 Every flower is one JSON file in `src/flower/presets/`. To add one, drop in a file. The library loads every file in that folder (`import.meta.glob`), and `src/flower/schema.ts` checks every field and its range. A typo or a missing field fails `npm test` and stops the page at load, with every problem named in one error.
 
-| Flower | Petals | What makes it that flower |
-| --- | --- | --- |
-| Ranunculus (*Ranunculus asiaticus*) | 90 | Strict golden-angle rings, a closed green bud centre and ruffled translucent outer petals |
-| Peony (*Paeonia lactiflora*) | 64 | `shape.irregularity` for a loose mass, `edge.noise` for ragged edges, more drift and breath, `opening.innerReach` under 1 for a crowded, cupped centre, and `shape.scale` 0.9 because its open petals reach 11% farther than the ranunculus's |
-| Garden rose (*Rosa × centifolia*) | 70 | `swirls` splits the inner spiral into four rosettes of comma-shaped petals, and `shape.twistDegrees` 35 makes the rims climb into a spiral. Petals 130° wide with side drops of 42° at most make scalloped rims rather than closed rings. Outer rims at 104° from the axis with a flare of 0.3 give a reflexed skirt instead of a globe. `shape.scale` is 0.9 because the skirt reaches farther than the ranunculus, and `light.gain` 0.85 keeps broad petals from over-glowing. |
+Each file names its `form`. A `layered` flower is petals in rings, and a `dandelion` is a seed head.
 
-The schema covers:
+| Flower | Parts | What makes it that flower |
+| --- | --- | --- |
+| Ranunculus (*Ranunculus asiaticus*) | 90 petals | Strict golden-angle rings, a closed green bud centre and ruffled translucent outer petals |
+| Peony (*Paeonia lactiflora*) | 64 petals | `shape.irregularity` for a loose mass, `edge.noise` for ragged edges, more drift and breath, `opening.innerReach` under 1 for a crowded, cupped centre, and `scale` 0.9 because its open petals reach 11% farther than the ranunculus's |
+| Garden rose (*Rosa × centifolia*) | 70 petals | `swirls` splits the inner spiral into four rosettes of comma-shaped petals, and `shape.twistDegrees` 35 makes the rims climb into a spiral. Petals 130° wide with side drops of 42° at most make scalloped rims rather than closed rings. Outer rims at 104° from the axis with a flare of 0.3 give a reflexed skirt instead of a globe. `scale` is 0.9 because the skirt reaches farther than the ranunculus, and `light.gain` 0.85 keeps broad petals from over-glowing. |
+| Dandelion clock (*Taraxacum officinale*) | 120 seeds | Each seed is an achene, a long bare beak and a parachute of 16 bristles. The seeds sit on a Fibonacci sphere reaching 128° from the top, so the parachutes tile a ball and leave the stalk showing below. The closed head is a white tuft in its bracts. The beaks lengthen and lift it out, then the seeds splay, top first, into the clock while the bracts fold back down the stalk. A real head has more seeds, and each parachute about 100 bristles; 120 seeds of 16 keep every parachute readable. `scale` 1.22 brings the clock out to the ranunculus's reach. |
+
+Every form shares `scale`, `light.gain`, `motion`, `sepals`, `receptacle`, `stem`, `colors` (centre to edge, plus the foliage green) and `density.foliage`.
+
+A layered flower adds:
 - `petals`: count and spiral angle;
-- `shape`: rim positions, petal width, dome, flare, irregularity, twist and overall scale;
+- `shape`: rim positions, petal width, dome, flare, irregularity and twist;
 - `cupDepth` and `cupCurve`;
 - `edge`: ruffle, crepe, noise, jitter and translucency;
-- `light.gain`;
+- `underside`: the bowl the outer petals' backs make;
 - `opening`: order, stagger, bud shape and inner reach;
 - `centre`: closed bud, full centre or none;
-- `swirls`, `motion`, `density`;
-- `colors`, centre to edge.
+- `swirls` and the rest of `density`.
+
+A dandelion adds `seeds`, `achene`, `beak`, `pappus` (bristles, length, spread and curl), `opening` (stagger, the closed bundle and how far the head rises) and the pappus and beak shares of `density`.
 
 The PRD's lotus, dahlia and cherry blossom are v2 and v3, and out of this build.
+
+**What to draw next.** A research pass looked for subjects whose structure is mostly lines and points, which this renderer draws best. In order:
+1. **Blue passionflower** (*Passiflora caerulea*): five sepals and five petals under a ring of banded corona filaments, then five stamens and three styles on a central column. It needs a new form for the filament ring and the column.
+2. **Giant allium**: a ball of star-shaped florets, each on a fine stalk from the centre, close to the dandelion form.
+3. **Spider lily**: narrow curled petals and long arching stamens.
+4. **Red powderpuff** (*Calliandra*): a burst of fine stamens.
+5. **Sunflower**: Vogel's spiral of florets, already the basis of every petal layout here.
+
+Then king protea, sacred lotus, Queen Anne's lace, a cherry blossom branch, bird of paradise and calla lily. Sources are in [CREDITS.md](CREDITS.md).
 
 Switching flowers dissolves the current one into drifting points, which gather into the new bud.
 
