@@ -40,6 +40,13 @@ export interface FlowerPreset {
     irregularity: number;
     /** How far a rim climbs from one side of its petal to the other, degrees. Rims that climb read as a spiral (rose); level rims read as rings. */
     twistDegrees: number;
+    /**
+     * Overall size on screen. The camera frames every flower the same way, so
+     * a flower whose open petals reach farther than the ranunculus's would
+     * overflow a phone. 1 is the ranunculus; set it to the ranunculus's reach
+     * divided by this flower's, both measured across the screen at full bloom.
+     */
+    scale: number;
   };
   /** How far each rim stands proud of the petal beneath it: [inner, outer]. */
   cupDepth: [number, number];
@@ -133,6 +140,7 @@ const RANGES: Record<string, Range> = {
   "shape.flare": [0, 0.5],
   "shape.irregularity": [0, 1],
   "shape.twistDegrees": [-60, 60],
+  "shape.scale": [0.5, 1.5],
   cupCurve: [0.1, 4],
   "edge.ruffleWaves": [0, 40],
   "edge.crepe": [0, 1],

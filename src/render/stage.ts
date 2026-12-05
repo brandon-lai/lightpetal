@@ -98,6 +98,7 @@ function makeUniforms() {
     uSwirl: { value: f.uSwirl },
     uMotion: { value: f.uMotion },
     uShape2: { value: f.uShape2 },
+    uFrame: { value: 1 },
   };
 }
 
@@ -224,8 +225,10 @@ export class Stage {
     const a = this.camera.aspect;
     const halfV = Math.tan(MathUtils.degToRad(FOV / 2));
     const halfH = halfV * a;
-    // Fill more of a narrow phone screen than a wide desktop one.
-    const frac = a >= 1 ? 0.7 : MathUtils.lerp(0.7, 0.88, MathUtils.clamp((1 - a) / 0.5, 0, 1));
+    // Fill more of a narrow phone screen than a wide desktop one, but stop at
+    // 0.8: the ruffled outer tips reach about 1.1x FLOWER_RADIUS across, and
+    // at 0.88 they touched the edges of a 390px phone.
+    const frac = a >= 1 ? 0.7 : MathUtils.lerp(0.7, 0.8, MathUtils.clamp((1 - a) / 0.5, 0, 1));
     this.fitDistance = FLOWER_RADIUS / (frac * Math.min(halfV, halfH));
     this.controls.minDistance = this.fitDistance * 0.5;
     this.controls.maxDistance = this.fitDistance * 1.8;

@@ -58,6 +58,7 @@ uniform vec4 uCentre;  // centre height, centre polar inner, outer (rad), centre
 uniform vec4 uSwirl;   // count, extent (0..1 of rings), offset, tilt (rad)
 uniform vec4 uMotion;  // drift scale, breath scale, unused, unused
 uniform vec4 uShape2;  // swirl scale, irregularity, twist (rad), inner reach
+uniform float uFrame;   // the preset's overall scale (shape.scale); 1 = the ranunculus
 uniform vec4 uBody;    // body radius (of the dome), light leaking through it, 0, 0
 uniform vec3 cameraPosition;
 
@@ -197,13 +198,14 @@ vec2 coverAt(float k, float th, float phi) {
 // through that dome is hidden, all but the little light a thin petal lets
 // through. Without this, rings on the far side of the dome stack up into a
 // bright limb and the flower reads as a glowing ball.
-float bodyOcclusion(vec3 p) {
+// Takes the point and the camera in the flower's own (unscaled) space.
+float bodyOcclusion(vec3 p, vec3 cam) {
   float o = ringOpen(0.5);
   float a = uBody.x * mix(uClosed.x, 1.0, o);
   float b = a * mix(1.0, uRim.w, o);
   vec3 sc = vec3(1.0 / a, 1.0 / b, 1.0 / a);
   vec3 q = (p - vec3(0.0, mix(uClosed.y, uCup.w, o), 0.0)) * sc;
-  vec3 d = (cameraPosition - p) * sc;
+  vec3 d = (cam - p) * sc;
   float s = -dot(q, d) / dot(d, d);
   if (s <= 0.0) return 0.0;
   float m = length(q + d * min(s, 1.0));
@@ -517,7 +519,10 @@ void main() {
   vec3 m = motePoint(ms, 1.0);
   // Spiral in rather than fly straight.
   float swirl = (1.0 - g) * (1.4 + stagger);
-  vec3 pr = rotAxis(p, vec3(0.0, 1.0, 0.0), swirl);
+  // The preset's scale shrinks a gathered flower about its base, never the
+  // motes, so a flower switch (made while everything is scattered) shows no jump.
+  float fr = kind < 1.5 ? uFrame : 1.0;
+  vec3 pr = rotAxis(p, vec3(0.0, 1.0, 0.0), swirl) * fr;
   p = mix(m, pr, g);
 
   // Loop fade: particles drift down and away like drying petals.
@@ -542,7 +547,7 @@ void main() {
 
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
-  float occ = kind < 0.5 || kind > 1.5 ? bodyOcclusion(p) * (1.0 - uFade) : 0.0;
+  float occ = kind < 0.5 || kind > 1.5 ? bodyOcclusion(p / uFrame, cameraPosition / uFrame) * (1.0 - uFade) : 0.0;
 
   // Lighting in view space: a soft key from the upper left, plus light
   // passing through thin petals seen edge-on (translucency).
@@ -561,8 +566,8 @@ void main() {
   if (kind < 1.5) light *= mix(1.0, mix(0.3, 1.0, smoothstep(0.05, 0.55, abs(facing))), mix(1.0, 0.6, rim));
 
   // Depth cue: points behind the flower's middle are dimmer and softer.
-  vec4 centreView = modelViewMatrix * vec4(0.0, 0.25, 0.0, 1.0);
-  float zRel = (centreView.z - mv.z);
+  vec4 centreView = modelViewMatrix * vec4(0.0, 0.25 * fr, 0.0, 1.0);
+  float zRel = (centreView.z - mv.z) / fr;
   float far = smoothstep(-0.4, 1.0, zRel);
   light *= mix(1.0, 0.42, far);
   light *= 1.0 - occ * (1.0 - uBody.y);
@@ -573,7 +578,7 @@ void main() {
   // Ripple from a tap: a soft ring of brightness travelling outward.
   float rip = 0.0;
   if (uRipple.w >= 0.0) {
-    float dist = length(p - uRipple.xyz);
+    float dist = length(p - uRipple.xyz) / fr;
     float front0 = uRipple.w * 0.9;
     rip = exp(-pow((dist - front0) / 0.09, 2.0)) * exp(-uRipple.w * 0.9);
   }
@@ -591,8 +596,9 @@ void main() {
   float size = 0.0105 * uSize * sizeW * px * (1.0 + soft * 0.7);
   // While scattered, a mote is a single soft point. Gathered flower points
   // grow when there are fewer of them (uDensity), so the flower keeps its
-  // coverage and brightness at any count.
-  size = mix(max(size, 2.2 * uDpr), size * (kind < 1.5 ? uDensity : 1.0), g);
+  // coverage and brightness at any count, and shrink with the preset's scale
+  // (fr), as if the camera had stepped back.
+  size = mix(max(size, 2.2 * uDpr), size * (kind < 1.5 ? uDensity * fr : 1.0), g);
   // Keep tiny points from aliasing: shrink brightness instead of size.
   float minPx = 1.2;
   if (size < minPx) {

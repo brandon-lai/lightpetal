@@ -29,7 +29,8 @@
     "height": 0,
     "flare": 0.22,
     "irregularity": 0,
-    "twistDegrees": 0
+    "twistDegrees": 0,
+    "scale": 1
   },
   "cupDepth": [
     0.18,

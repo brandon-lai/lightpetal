@@ -20,6 +20,7 @@ export interface FlowerUniformValues {
   uSwirl: Vector4;
   uMotion: Vector4;
   uShape2: Vector4;
+  uFrame: number;
 }
 
 const CENTRE_TYPES = { closedBud: 0, fullCentre: 1, none: 2 } as const;
@@ -40,5 +41,6 @@ export function packFlower(p: FlowerPreset, rotation = 0): FlowerUniformValues {
     uSwirl: new Vector4(p.swirls.count, p.swirls.extent, p.swirls.offset, p.swirls.tiltDegrees * D2R),
     uMotion: new Vector4(p.motion.drift, p.motion.breath, 0, 0),
     uShape2: new Vector4(p.swirls.scale, p.shape.irregularity, p.shape.twistDegrees * D2R, p.opening.innerReach),
+    uFrame: p.shape.scale,
   };
 }

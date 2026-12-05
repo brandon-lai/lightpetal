@@ -117,6 +117,8 @@ This is the craft guide's non-React path, and the token discipline is the same a
 
 **Depth cue.** Points farther from the camera are dimmer and softer.
 
+**Framing.** The camera frames every flower to the same radius: 70% of the shorter half-screen on a landscape screen, rising to 80% on a phone. The ruffled outer tips reach about 1.1 times that radius, so a phone keeps a margin of about 5% each side. Before this, a 390 px phone used 88% and the tips touched the edges. Each preset's `shape.scale` evens out how far its petals reach, measured at full bloom: the peony is 0.9, so its tips no longer run off a phone or tablet. The scale shrinks only the gathered flower, with point size to match, as if the camera had stepped back. Flowers switch while every point is a scattered mote, so the change never shows.
+
 **Twinkle.** Each point twinkles at its own rate and phase, with a rare bright sparkle.
 
 ### Rules that collide (build skill §6)
@@ -190,12 +192,12 @@ Every flower is one JSON file in `src/flower/presets/`. To add one, drop in a fi
 | Flower | Petals | What makes it that flower |
 | --- | --- | --- |
 | Ranunculus (*Ranunculus asiaticus*) | 90 | Strict golden-angle rings, a closed green bud centre and ruffled translucent outer petals |
-| Peony (*Paeonia lactiflora*) | 64 | `shape.irregularity` for a loose mass, `edge.noise` for ragged edges, more drift and breath, and `opening.innerReach` under 1 for a crowded, cupped centre |
+| Peony (*Paeonia lactiflora*) | 64 | `shape.irregularity` for a loose mass, `edge.noise` for ragged edges, more drift and breath, `opening.innerReach` under 1 for a crowded, cupped centre, and `shape.scale` 0.9 because its open petals reach 11% farther than the ranunculus's |
 | Garden rose (*Rosa × centifolia*) | 52 | `swirls` splits the inner spiral into four rosettes, `shape.twistDegrees` makes the rims climb into a spiral, and `light.gain` 0.7 keeps broad petals from over-glowing |
 
 The schema covers:
 - `petals`: count and spiral angle;
-- `shape`: rim positions, petal width, dome, flare, irregularity and twist;
+- `shape`: rim positions, petal width, dome, flare, irregularity, twist and overall scale;
 - `cupDepth` and `cupCurve`;
 - `edge`: ruffle, crepe, noise, jitter and translucency;
 - `light.gain`;
