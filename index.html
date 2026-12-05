@@ -50,7 +50,7 @@
 
     <figure class="still">
       <img src="/still.webp" width="1200" height="1200" alt="A white ranunculus drawn in points of light on a black background, its petals stacked in fine glowing rings around a pale green center." />
-      <figcaption>This flower is drawn live with WebGL2, which this browser has turned off. Here is a still of it.</figcaption>
+      <figcaption>This flower is drawn live with WebGL2, which this browser isn’t running. Here is a still of it. To watch it bloom, turn on hardware acceleration or open it in a current browser.</figcaption>
     </figure>
 
     <p class="name"><i lang="la">Ranunculus asiaticus</i></p>
@@ -67,7 +67,7 @@
           <svg aria-hidden="true"><use href="#i-close" /></svg>
         </button>
       </div>
-      <p class="hint">Drag to turn the flower, scroll or pinch to come closer, and tap to send a ripple of light through it.<span class="hint-keys"> <kbd>Space</kbd> plays the bloom again.</span></p>
+      <p class="hint"><span class="hint-fine">Drag to turn the flower, scroll or pinch to come closer, and click to send a ripple of light through it.</span><span class="hint-coarse">Drag to turn the flower, pinch to come closer, and tap to send a ripple of light through it.</span><span class="hint-keys"> <kbd>Space</kbd> plays the bloom again, and <kbd>Enter</kbd> sends a ripple.</span></p>
 
       <fieldset class="group">
         <legend>Flower</legend>
@@ -88,6 +88,7 @@
         <button class="btn" type="button" data-action="link"><svg aria-hidden="true"><use href="#i-link" /></svg><span>Copy link</span></button>
         <button class="btn wide" type="button" data-action="wallpaper" aria-pressed="false"><svg aria-hidden="true"><use href="#i-expand" /></svg>Wallpaper mode</button>
       </div>
+      <p class="action-note" data-action-note hidden></p>
 
       <details class="advanced">
         <summary>Advanced<svg aria-hidden="true"><use href="#i-chevron" /></svg></summary>
@@ -132,7 +133,25 @@
             <label class="colour">Edge color<input id="f-edge" type="color" /></label>
             <button class="btn" type="button" data-action="reset-colours">Reset</button>
           </div>
-          <label class="check"><input id="f-orbit" type="checkbox" />Auto-orbit</label>
+          <fieldset class="group sub view">
+            <legend>View</legend>
+            <div class="field">
+              <label for="f-az">Turn</label>
+              <output for="f-az" data-out-view="az"></output>
+              <input id="f-az" type="range" data-view="az" step="1" />
+            </div>
+            <div class="field">
+              <label for="f-el">Tilt</label>
+              <output for="f-el" data-out-view="el"></output>
+              <input id="f-el" type="range" data-view="el" step="1" />
+            </div>
+            <div class="field">
+              <label for="f-zoom">Distance</label>
+              <output for="f-zoom" data-out-view="zoom"></output>
+              <input id="f-zoom" type="range" data-view="zoom" step="0.05" />
+            </div>
+            <label class="check"><input id="f-orbit" type="checkbox" />Auto-orbit</label>
+          </fieldset>
           <label class="check"><input id="f-companions" type="checkbox" />Astilbe sprays behind the flower</label>
         </div>
       </details>

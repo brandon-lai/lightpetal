@@ -7,10 +7,15 @@ import { LOOKS, lookById, lookStops } from "../app/looks";
 import { AFTER_IDS, RANGES, type Settings } from "../app/settings";
 import type { AfterBloom } from "../app/timeline";
 import { FLOWERS } from "../flower/library";
+import { actionNote } from "./chrome";
 
 type RangeKey = "count" | "size" | "shimmer" | "glow" | "duration" | "drift";
 
 const RANGE_KEYS: readonly RangeKey[] = ["count", "size", "shimmer", "glow", "duration", "drift"];
+
+type ViewKey = "az" | "el" | "zoom";
+
+const VIEW_KEYS: readonly ViewKey[] = ["az", "el", "zoom"];
 
 const AFTER_NAMES: Record<AfterBloom, string> = { hold: "Hold", loop: "Loop with fade", once: "Play once" };
 
@@ -25,6 +30,15 @@ const FORMAT: Record<RangeKey, (v: number) => [shown: string, spoken: string]> =
   duration: (v) => [`${v} s`, `${v} seconds`],
   drift: (v) => [v.toFixed(2), v === 0 ? "0, still" : v === 1 ? "1, windy" : v.toFixed(2)],
 };
+
+/** Tilt is measured from straight above; Distance is a multiple of the one that frames the whole flower. */
+const VIEW_FORMAT: Record<ViewKey, (v: number) => [shown: string, spoken: string]> = {
+  az: (v) => [`${v}°`, `${v} degrees`],
+  el: (v) => [`${v}°`, `${v} degrees from above`],
+  zoom: (v) => [`${v.toFixed(2)}×`, v === 1 ? "1, the whole flower in view" : `${v.toFixed(2)} times the framing distance`],
+};
+
+const DEG = 180 / Math.PI;
 
 export interface PanelActions {
   save(fourK: boolean, button: HTMLButtonElement): void;
@@ -131,6 +145,14 @@ export function mountPanel(panel: HTMLElement, app: App, actions: PanelActions):
 
   // ---- actions
   const button = (name: string) => q<HTMLButtonElement>(`[data-action="${name}"]`);
+  // A note under the actions lasts until the next action is pressed.
+  panel.addEventListener(
+    "click",
+    (e) => {
+      if ((e.target as Element).closest("[data-action]")) actionNote(null);
+    },
+    { capture: true },
+  );
   button("replay").addEventListener("click", () => app.replay());
   button("pause").addEventListener("click", () => app.setPaused(!app.paused));
   button("save").addEventListener("click", (e) => actions.save(false, e.currentTarget as HTMLButtonElement));
@@ -152,6 +174,84 @@ export function mountPanel(panel: HTMLElement, app: App, actions: PanelActions):
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     advanced.querySelector("summary")!.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
   });
+
+  // ---- the view: Turn, Tilt and Distance do from the keyboard, or with
+  // one tap, what dragging and pinching do. Choosing a view stops
+  // auto-orbit, so the view is kept in the link.
+  const views = new Map<ViewKey, HTMLInputElement>();
+  const viewOutputs = new Map<ViewKey, HTMLOutputElement>();
+  let viewDragging: ViewKey | null = null;
+  const viewNow = (): Record<ViewKey, number> => {
+    const v = app.stage.getView();
+    return { az: v.azimuth * DEG, el: v.polar * DEG, zoom: v.zoom };
+  };
+  // What a slider shows: whole degrees, and distance to two places.
+  const stepped = (key: ViewKey, v: number) => (key === "zoom" ? Math.round(v * 100) / 100 : Math.round(v));
+  const showView = (key: ViewKey, v: number) => {
+    const [shown, spoken] = VIEW_FORMAT[key](v);
+    const out = viewOutputs.get(key)!;
+    if (out.textContent !== shown) out.textContent = shown;
+    const input = views.get(key)!;
+    if (input.getAttribute("aria-valuetext") !== spoken) input.setAttribute("aria-valuetext", spoken);
+  };
+  for (const key of VIEW_KEYS) {
+    const input = q<HTMLInputElement>(`input[data-view="${key}"]`);
+    const [lo, hi] = RANGES[key];
+    input.min = String(lo);
+    input.max = String(hi);
+    views.set(key, input);
+    viewOutputs.set(key, q<HTMLOutputElement>(`output[data-out-view="${key}"]`));
+    input.addEventListener("pointerdown", () => (viewDragging = key));
+    // A focused slider stops following the orbit (a value that changes under
+    // a screen reader is read out each time), so an arrow key first catches
+    // up with the camera and then steps from where the flower is now.
+    input.addEventListener("keydown", () => (input.value = String(stepped(key, viewNow()[key]))));
+    input.addEventListener("input", () => {
+      // The other two axes keep their exact values, so moving one slider
+      // never nudges the camera along the others.
+      const view = { ...viewNow(), [key]: Number(input.value) };
+      showView(key, stepped(key, view[key]));
+      app.update({ orbit: false, view });
+    });
+  }
+  addEventListener("pointerup", () => (viewDragging = null));
+  addEventListener("pointercancel", () => (viewDragging = null));
+  // Auto-orbit, drags and pinches move the camera without a settings change,
+  // so while the sliders are on screen they follow it frame by frame.
+  let viewFrame = 0;
+  const followView = () => {
+    viewFrame = 0;
+    if (!panel.matches(":popover-open") || !advanced.open) return;
+    const now = viewNow();
+    for (const key of VIEW_KEYS) {
+      const input = views.get(key)!;
+      if (key === viewDragging || input === document.activeElement) continue;
+      const v = stepped(key, now[key]);
+      // Compared with the last value written, not input.value: Distance
+      // snaps to its 0.05 step, and would otherwise be rewritten every frame.
+      if (input.dataset.live !== String(v)) {
+        input.value = String(v);
+        input.dataset.live = String(v);
+      }
+      showView(key, v);
+    }
+    viewFrame = requestAnimationFrame(followView);
+  };
+  const startFollowing = () => {
+    if (!viewFrame) viewFrame = requestAnimationFrame(followView);
+  };
+  panel.addEventListener("toggle", startFollowing);
+  advanced.addEventListener("toggle", startFollowing);
+  startFollowing();
+
+  // ---- the scroll cue (.panel::after in main.css): on while more lies
+  // below. Watching the children too catches content that grows, such as
+  // Advanced opening or a note appearing, inside a panel at its full height.
+  const cue = () => panel.toggleAttribute("data-more", panel.scrollTop + panel.clientHeight < panel.scrollHeight - 2);
+  panel.addEventListener("scroll", cue, { passive: true });
+  const sized = new ResizeObserver(cue);
+  sized.observe(panel);
+  for (const child of panel.children) sized.observe(child);
 
   // ---- state -> controls
   const check = (name: string, value: string) => {

@@ -133,6 +133,18 @@ export function announce(text: string): void {
   window.setTimeout(() => (region.textContent = text), 60);
 }
 
+/**
+ * Puts a sentence under the panel's actions, or clears it with null. It stays
+ * until the next action, so an error and its way out never live only in a
+ * label that reverts after a few seconds.
+ */
+export function actionNote(text: string | null): void {
+  const note = document.querySelector<HTMLElement>("[data-action-note]");
+  if (!note) return;
+  note.textContent = text ?? "";
+  note.hidden = !text;
+}
+
 const flashes = new WeakMap<HTMLElement, number>();
 
 /** Swaps a button's label for a short confirmation, then puts it back. */

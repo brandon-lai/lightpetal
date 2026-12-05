@@ -260,10 +260,19 @@ export class Stage {
 
   /** Azimuth and polar angle (radians) around the flower, and zoom relative to fit. */
   setView(azimuth: number, polar: number, zoom: number): void {
+    // Drop the momentum a drag or the auto-orbit leaves in the damped
+    // controls first (OrbitControls applies it in full and clears it when
+    // damping is off), or the camera glides on past the view it was given.
+    const { enableDamping, autoRotate } = this.controls;
+    this.controls.enableDamping = false;
+    this.controls.autoRotate = false;
+    this.controls.update();
     const s = new Spherical(this.fitDistance * zoom, polar, azimuth);
     this.camera.position.setFromSpherical(s).add(this.controls.target);
     this.camera.lookAt(this.controls.target);
     this.controls.update();
+    this.controls.enableDamping = enableDamping;
+    this.controls.autoRotate = autoRotate;
   }
 
   getView(): { azimuth: number; polar: number; zoom: number } {

@@ -102,10 +102,15 @@ if (!hasWebGL2()) {
   new ResizeObserver(frameForPanel).observe(panel);
   addEventListener("resize", frameForPanel);
 
+  // Space replays the bloom; Enter is the keyboard's tap, a ripple of light.
   addEventListener("keydown", (e) => {
-    if (e.key === " " && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e.target)) {
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
+    if (e.key === " ") {
       e.preventDefault();
       app.replay();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      app.rippleFromHeart();
     }
   });
 

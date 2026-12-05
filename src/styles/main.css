@@ -284,10 +284,15 @@ body {
   width: min(360px, 100% - 2 * var(--edge));
   max-height: calc(100dvh - 2 * var(--edge) - var(--hit) - var(--space-2) - env(safe-area-inset-bottom));
   margin: 0;
-  padding: var(--space-3);
+  /* No bottom padding: the scroll cue below supplies it. */
+  padding: var(--space-3) var(--space-3) 0;
   box-sizing: border-box;
   overflow: auto;
   overscroll-behavior: contain;
+  /* Keyboard focus never scrolls a control in under the cue. */
+  scroll-padding-block-end: var(--fade);
+  --fade: calc(2 * var(--space-5));
+  --pad-end: var(--space-3);
   scrollbar-width: thin;
   scrollbar-color: var(--ivory-700) transparent;
   border: 1px solid transparent;
@@ -332,6 +337,31 @@ body {
   background: transparent;
 }
 
+/* The scroll cue. The panel scrolls inside itself, and touch scrollbars are
+   invisible at rest, so while more lies below (data-more, set in panel.ts)
+   the bottom edge fades out whatever it cuts. It is deeper than any gap
+   between rows, so it dims some text wherever the cut falls. It overlaps the
+   content and adds only the bottom padding to the layout, and it clears at
+   the end of the scroll so the last row is crisp. A mask would also clip the
+   ring shadow, so this is a gradient. */
+.panel::after {
+  content: "";
+  position: sticky;
+  bottom: 0;
+  display: block;
+  height: var(--fade);
+  margin: calc(var(--pad-end) - var(--fade)) calc(-1 * var(--space-3)) 0;
+  background: linear-gradient(to bottom, transparent, var(--surface-panel));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-exit) var(--ease-out);
+}
+
+.panel[data-more]::after {
+  opacity: 1;
+  transition-duration: var(--dur-enter);
+}
+
 .panel-head {
   display: flex;
   align-items: center;
@@ -365,9 +395,20 @@ body {
   font: inherit;
 }
 
+/* The hint names the gestures of the pointer in hand: "click" with a mouse,
+   "tap" and no scroll wheel on touch, where the keys don't apply either. */
+.hint-coarse {
+  display: none;
+}
+
 @media (pointer: coarse) {
+  .hint-fine,
   .hint-keys {
     display: none;
+  }
+
+  .hint-coarse {
+    display: inline;
   }
 }
 
@@ -508,6 +549,13 @@ body {
 
 .actions .wide {
   grid-column: 1 / -1;
+}
+
+.action-note {
+  margin: var(--space-2) var(--space-2) 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-wrap: pretty;
 }
 
 /* ---- Advanced ---------------------------------------------------------- */
@@ -661,9 +709,11 @@ body {
     inset: auto 0 0;
     width: 100%;
     max-height: min(70dvh, 640px);
-    padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
     border-radius: var(--radius-panel) var(--radius-panel) 0 0;
     transform-origin: bottom center;
+    /* The sheet meets the screen's bottom edge: the cue also covers the home indicator's strip, and the end of the scroll clears it. */
+    --fade: calc(2 * var(--space-5) + env(safe-area-inset-bottom));
+    --pad-end: calc(var(--space-3) + env(safe-area-inset-bottom));
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -698,4 +748,9 @@ svg use {
 
 .group.sub {
   margin: var(--space-1) 0 0;
+}
+
+.view {
+  display: grid;
+  gap: var(--space-2);
 }

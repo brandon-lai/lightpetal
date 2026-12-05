@@ -3,7 +3,7 @@
 // them, since a download there lands somewhere hard to find.
 
 import type { App } from "../app/app";
-import { announce, flash } from "./chrome";
+import { actionNote, announce, flash } from "./chrome";
 
 const FOUR_K = 3840;
 
@@ -46,8 +46,11 @@ export async function saveImage(app: App, fourK: boolean, button: HTMLButtonElem
     flash(button, "Saved");
     announce(`Saved ${name}`);
   } catch {
-    flash(button, "Couldn't save", 3000);
-    announce("The image couldn't be saved. Try the screen size.");
+    // Saving at 4K can run out of GPU memory where the screen size still fits.
+    const text = fourK ? "The 4K image couldn’t be saved. Try Save image." : "The image couldn’t be saved. Try again.";
+    flash(button, "Couldn’t save", 3000);
+    actionNote(text);
+    announce(text);
   } finally {
     button.removeAttribute("aria-busy");
   }
@@ -69,8 +72,10 @@ export async function shareLink(button: HTMLButtonElement, flushUrl: () => void)
     flash(button, "Link copied");
     announce("Link copied. It opens this exact flower.");
   } catch {
-    flash(button, "Copy it from the address bar", 3500);
-    announce("The link couldn't be copied. The address bar holds it.");
+    const text = "The link couldn’t be copied. Copy it from the address bar.";
+    flash(button, "Couldn’t copy", 3000);
+    actionNote(text);
+    announce(text);
   }
 }
 

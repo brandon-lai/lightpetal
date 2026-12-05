@@ -5,7 +5,7 @@
 // on the long side, the most either site keeps.
 
 import type { App } from "../app/app";
-import { announce, flash } from "./chrome";
+import { actionNote, announce, flash } from "./chrome";
 import { coarse, download, isAbort } from "./export";
 
 /** The breathing period in flower.vert.glsl. */
@@ -79,16 +79,25 @@ function record(app: App, format: VideoFormat, signal: AbortSignal): Promise<Blo
     );
 
     const release = app.capture((frame) => {
-      const now = performance.now();
-      if (started < 0) {
-        started = now;
-        recorder.start();
+      // This runs inside the render loop, outside the promise: a recorder
+      // that refuses to start must reject here, or the button would say
+      // "Recording…" until the clip's length ran out.
+      try {
+        const now = performance.now();
+        if (started < 0) {
+          started = now;
+          recorder.start();
+        }
+        if (now - started >= LOOP_SECONDS * 1000) return finish();
+        if (now - last < 1000 / FPS - 4) return;
+        last = now;
+        ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
+        track?.requestFrame();
+      } catch (e) {
+        release();
+        track?.stop();
+        reject(e);
       }
-      if (now - started >= LOOP_SECONDS * 1000) return finish();
-      if (now - last < 1000 / FPS - 4) return;
-      last = now;
-      ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
-      track?.requestFrame();
     });
   });
 }
@@ -129,11 +138,20 @@ export async function saveLoop(app: App, format: VideoFormat, button: HTMLButton
     if (document.hidden) controller.abort();
   };
   document.addEventListener("visibilitychange", onHide);
+  // The panel closed for the recording; whatever happens next is said there,
+  // beside the button that tries again.
+  const reopen = (note: string | null) => {
+    actionNote(note);
+    if (!panel.matches(":popover-open")) panel.showPopover();
+    button.focus();
+  };
   try {
     const blob = await record(app, format, controller.signal);
     if (!blob) {
+      const text = "The recording stopped because the page was hidden. Save loop again.";
       flash(button, "Stopped", 2500);
-      announce("The recording stopped because the page was hidden.");
+      reopen(text);
+      announce(text);
       return;
     }
     const name = `lightpetal-${app.flower.id}-${app.settings.seed}-loop.${format.ext}`;
@@ -145,8 +163,7 @@ export async function saveLoop(app: App, format: VideoFormat, button: HTMLButton
       clearTimeout(pendingTimer);
       pendingTimer = window.setTimeout(() => (pending = null), PENDING_MS);
       flash(button, "Share loop", PENDING_MS);
-      panel.showPopover();
-      button.focus();
+      reopen(null);
       announce("The loop is ready. Share loop saves it or sends it to an app.");
       return;
     }
@@ -154,8 +171,10 @@ export async function saveLoop(app: App, format: VideoFormat, button: HTMLButton
     flash(button, "Saved");
     announce(`Saved ${name}`);
   } catch {
-    flash(button, "Couldn't record", 3000);
-    announce("The loop couldn't be recorded. Save an image instead.");
+    const text = "The loop couldn’t be recorded. Save an image instead.";
+    flash(button, "Couldn’t record", 3000);
+    reopen(text);
+    announce(text);
   } finally {
     root.classList.remove("recording");
     button.removeAttribute("aria-busy");

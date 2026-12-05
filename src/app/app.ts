@@ -27,6 +27,9 @@ export function glowStrength(glow: number, gain = 1): number {
 
 const RIPPLE_LIFE = 4;
 
+/** Where a ripple sent from the keyboard starts: the heart of the flower, just under the bud's top. */
+const HEART = new Vector3(0, 0.4, 0);
+
 export class App {
   readonly stage: Stage;
   readonly timeline: Timeline;
@@ -200,6 +203,11 @@ export class App {
 
   ripple(at: Vector3): void {
     this.stage.uniforms.uRipple.value.set(at.x, at.y, at.z, 0);
+  }
+
+  /** The keyboard's tap: a ripple out from the heart of the flower. */
+  rippleFromHeart(): void {
+    this.tap(HEART);
   }
 
   private tap(at: Vector3): void {

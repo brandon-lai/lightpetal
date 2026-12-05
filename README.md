@@ -20,12 +20,15 @@ Open the page and wait. There's no landing copy and no button to press.
 - Drag to turn the flower. Scroll or pinch to come closer.
 - Points near the cursor or finger part, then settle back.
 - A tap or click sends a soft ripple of light through the petals.
-- <kbd>Space</kbd> plays the bloom again from the bud.
+- <kbd>Space</kbd> plays the bloom again from the bud, and <kbd>Enter</kbd> sends a ripple out from the heart of the flower.
+- Without a pointer, the Turn, Tilt and Distance sliders under Advanced → View move the camera.
 
 The flower's name sits bottom left. A settings button sits bottom right; it fades after three idle seconds and returns on pointer movement, touch or keyboard focus. The panel offers:
 - the flower and the look first;
 - Bloom again, Pause motion, Save image, Save at 4K, Save loop, Copy link and Wallpaper mode;
 - every other control one level down, under Advanced.
+
+If an action fails, a sentence under the actions says what happened and what to try, and it stays until the next action.
 
 ## Run it
 
@@ -107,6 +110,10 @@ This is the craft guide's non-React path, and the token discipline is the same a
 - Round 1 failed: "spherical particle system … rose, a cell or a nebula". It drove the last three geometry fixes.
 - Round 2 passed: all four named a real flower (rose, camellia, ranunculus), and none said ball, blob, cloud or galaxy.
 
+**The peony and the garden rose got the same test** once the design review said the rose "reads as a sphere of rings".
+- The peony passed 4 of 4 the first time: "rose-like", "a peony or layered rose", "resembling a rose, camellia, or peony".
+- The first rose failed: "a glowing, flower-like sphere" and "a luminous mandala or Flower of Life". Its petals each closed into a full loop, and its outer rim stopped short in a smooth globe. Narrower scalloped petals, a reflexed skirt and a tighter swirl centre fixed it; only rose.json changed. The retuned rose passed 4 of 4, all naming a rose.
+
 ### Light, glow and calm
 
 **Glow.** Additive points plus UnrealBloomPass (strength 0.45, radius 0.2, threshold 0.5), so the dense centre glows by itself. The glow setting is soft-capped with `0.95·tanh(glow·gain·0.8/0.95)`, so no setting or look washes the flower out.
@@ -133,6 +140,26 @@ Where two of the PRD's rules can't both hold, the reading that serves the produc
 - **Astilbe "behind the flower" against "drag to orbit".** Behind changes as the flower turns. The plumes are laid out in the camera's frame, so they stay behind the flower from every angle.
 - **Save loop against a turning, re-framing view.** A clip that loops without a jump needs a fixed camera. While it records, the panel closes, auto-orbit holds and the flower is re-centred. The clip runs 7 s, one full breath, at most 1920 px on the long side.
 - **Save loop on phones.** Seven seconds of recording use up the tap's user activation, so the share sheet can't open on its own. The finished clip waits under a "Share loop" button for one more tap.
+
+### What the design review changed
+
+A reviewer with no history checked the build against the PRD, DESIGN.md and the build skill's craft guide. It returned "fix" with six findings, and all six were fixed in one batch.
+
+- **The phone sheet gave no sign it scrolls.** Wallpaper mode and all of Advanced sat below the cut, and phone scrollbars are invisible at rest.
+  - A fade now dims the sheet's bottom edge while there's more below, and goes at the end.
+  - The reviewer suggested a 24 px fade pinned to the bottom edge. In landscape at 844×390 the cut falls in the gap below the flower picker's last row, so 24 px of fade lay over empty panel and showed nothing. The fade is 48 px, enough to reach the row above that gap. It shows only while there's more to scroll, so at the end it never dims the last row.
+  - Keyboard focus scrolls clear of the fade (`scroll-padding`).
+- **The camera moved only with a pointer.** Advanced → View adds Turn, Tilt and Distance sliders.
+  - They follow the camera while it auto-orbits. Moving one stops the orbit and writes the view into the link, as a drag does.
+  - An arrow key steps from where the camera actually is, not from where the slider last stood.
+  - Testing found that a view set while auto-orbit ran overshot by half a degree: 89.5° for 90°. OrbitControls' damping carried the turntable's momentum into the next frame. `Stage.setView` now flushes that momentum before it places the camera.
+  - <kbd>Enter</kbd> sends the ripple from the heart of the flower. The reviewer suggested R; Enter is the key that activates things, and it's otherwise unused here.
+- **Failed actions only flashed in a button label for three seconds.** A sentence now appears under the actions and stays until the next action.
+  - A failed or stopped Save loop reopens the panel with that sentence and puts focus back on the button.
+  - Testing with a recorder that refuses to start found the failure never surfaced: the button stayed at "Recording…". The recorder starts inside a frame callback, outside the promise that reports failure, so its error went nowhere. It's caught there now.
+- **The rose read as a sphere of rings.** It was retuned until its blind test passed (see [The flower](#the-flower)).
+- **The no-WebGL caption** said the browser had "turned off" WebGL2, which is wrong for a browser that never had it, and offered no way back to the live piece. It now names what to try.
+- **The hint said "tap" to a mouse and "scroll" to a phone,** where a one-finger drag turns the flower. It now matches the pointer.
 
 ### The PRD's open questions
 
@@ -246,10 +273,15 @@ Every case held 60 fps, with requestAnimationFrame at a steady 16.7 ms. The phon
 - Every control is a named native control with a visible focus ring.
 - Escape closes the panel and leaves wallpaper mode.
 - The settings button returns on keyboard focus.
+- Every pointer gesture has a control that needs no pointer (WCAG 2.1.1, 2.5.1 and 2.5.7). Advanced → View has Turn, Tilt and Distance sliders, which step in whole degrees from wherever the camera is. <kbd>Enter</kbd> sends the ripple. Pointer parting follows a path, so it's exempt.
+- A failed action leaves a sentence on screen under the actions, and a screen reader hears it once.
+- The hint under the title matches the pointer: "tap" and "pinch" on a touch screen; "click", "scroll" and the two keys with a mouse.
+
+**On a phone** the panel is a bottom sheet that scrolls. While there's more below, a fade dims its bottom edge, and it goes when the end is reached.
 
 **Contrast:** the lowest text pair measures 7.85:1. The flower's name, measured against the brightest rendered pixels behind it, stays at 11.27:1 or better. See [DESIGN.md](DESIGN.md).
 
-**Without WebGL2**, the page shows a still of the flower with a one-line note.
+**Without WebGL2**, the page shows a still of the flower, with a caption that says why and how to watch it bloom: turn on hardware acceleration, or open it in a current browser.
 
 ## Privacy
 

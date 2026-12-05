@@ -259,8 +259,10 @@ The camera frames the flower against the shorter side of the viewport, so it nev
 **The panel** is a native `popover` anchored above the icon, bottom right, up to 360 px wide and never taller than the viewport. It scrolls inside itself with `overscroll-behavior: contain`. Under 520 px it becomes a bottom sheet: full width, at most 70dvh, with rounded top corners only. The order is the PRD's:
 1. Flower
 2. Look
-3. Actions (bloom again, pause motion, save image, save at 4K, save loop, copy link, wallpaper mode)
-4. Advanced, one level down in a `<details>`
+3. Actions (bloom again, pause motion, save image, save at 4K, save loop, copy link, wallpaper mode), with the action note under them
+4. Advanced, one level down in a `<details>`. Its View group (Turn, Tilt, Distance and Auto-orbit) moves the camera without a pointer.
+
+**The scroll cue.** Phone scrollbars are invisible at rest, so wherever the panel scrolls (the sheet always does, the desktop panel only on a short window) a 48 px fade dims its bottom edge while there's more below. It's a sticky `::after` pinned to the visible bottom, and `data-more` shows it. The fade is twice the reviewer's suggested 24 px because in landscape at 844×390 the cut fell in the gap below a row, where 24 px of fade over empty panel showed nothing. At the end of the scroll it fades out, so it never dims the last row. `scroll-padding-block-end` keeps keyboard focus clear of it.
 
 Every target is at least 44 px. Flower rows are 52 px because they carry two lines.
 
@@ -298,7 +300,8 @@ Icons are drawn for this product on a 24 px grid: a 1.75 stroke, round caps and 
 - **Panel:** enters over 200 ms (opacity, a 4 px rise and a 0.98 scale from the bottom-right corner, using `@starting-style`) and exits faster, over 150 ms. The phone sheet rises 12 px instead. Under reduced motion only the opacity fade remains.
 - **The idle fade is deliberately slow: 700 ms.** After three seconds without movement the settings icon recedes rather than blinking out. Any movement, a hover or keyboard focus brings it back at once (focus-visible has a 0 s transition).
 - **The recording ring** fills linearly over the seven seconds of Save loop. It's a progress indicator for elapsed time, so linear is the honest curve. The ring is page chrome outside the canvas and never appears in the clip.
-- **Keyboard-driven actions don't add motion of their own.** Space replays the bloom with no interface animation, and Escape closes the panel with the same 150 ms exit as a click.
+- **Keyboard-driven actions don't add motion of their own.** Space replays the bloom and Enter sends the ripple with no interface animation, the View sliders move the camera at once, and Escape closes the panel with the same 150 ms exit as a click.
+- **The scroll cue** fades in over 200 ms and out over 150 ms, like the panel.
 
 **The flower's motion** is the product, and it's slow on purpose: calm, not busy.
 
@@ -329,17 +332,23 @@ A **Pause motion** button stops everything, for WCAG 2.2.2.
 The voice is quiet and plain, like a gallery label: short sentences, full stops, no exclamation marks, no "Oops" and no marketing. Names are the flower's own: the picker shows the common name, with the binomial under it in italic Latin.
 
 The strings, all in the product's words:
-- **Hint:** "Drag to turn the flower, scroll or pinch to come closer, and tap to send a ripple of light through it. Space plays the bloom again." The keyboard sentence is hidden on touch devices.
-- **Announcements** go to a polite live region:
+- **Hint**, matched to the pointer with `(pointer: coarse)`:
+  - mouse: "Drag to turn the flower, scroll or pinch to come closer, and click to send a ripple of light through it. Space plays the bloom again, and Enter sends a ripple."
+  - touch: "Drag to turn the flower, pinch to come closer, and tap to send a ripple of light through it."
+- **Action note.** A failed action leaves a sentence under the actions until the next one. It says what happened and what to try:
+  - "The image couldn’t be saved. Try again."
+  - "The 4K image couldn’t be saved. Try Save image."
+  - "The link couldn’t be copied. Copy it from the address bar."
+  - "The recording stopped because the page was hidden. Save loop again."
+  - "The loop couldn’t be recorded. Save an image instead."
+
+  A failed or stopped Save loop reopens the panel with the note, focus on the button.
+- **Announcements** go to a polite live region. They're the action note's sentences, plus:
   - "Saved lightpetal-….png"
   - "Link copied. It opens this exact flower."
-  - "The link couldn't be copied. The address bar holds it."
-  - "The image couldn't be saved. Try the screen size."
   - "Recording 7 seconds of the flower."
-  - "The recording stopped because the page was hidden."
   - "The loop is ready. Share loop saves it or sends it to an app."
-  - "The loop couldn't be recorded. Save an image instead."
-- **No WebGL2:** "This flower is drawn live with WebGL2, which this browser has turned off. Here is a still of it." The still is rendered by Lightpetal itself.
+- **No WebGL2:** "This flower is drawn live with WebGL2, which this browser isn’t running. Here is a still of it. To watch it bloom, turn on hardware acceleration or open it in a current browser." The still is rendered by Lightpetal itself.
 - **404:** "Nothing has grown here yet." / "This address doesn't lead to a flower." / "Back to the flower", under a few motes: the dark beat before a bloom.
 
 ## Components
@@ -349,6 +358,7 @@ All behaviour is native. The PRD pins Vite, TypeScript and Three.js rather than 
 - **Flower, Look and After bloom:** native radio groups (arrow keys move the choice) drawn as rows and chips. The radio stays in the tab order, and `:has(input:focus-visible)` draws the ring on the row.
 - **Advanced:** `<details>`/`<summary>`, with a chevron that rotates 180°.
 - **Sliders:** `<input type=range>` with a `<label>` and a live `<output>`. The particle count has a note that explains device defaults and auto-scaling. Values apply live while dragging; the expensive particle rebuild waits for release.
+- **View (Turn, Tilt, Distance):** the same sliders, so the camera has keyboard, single-tap and screen-reader control (WCAG 2.1.1, 2.5.1 and 2.5.7). Each value reads as words, such as "26 degrees from above". They follow the camera while it auto-orbits and the panel is open, an arrow key steps from where the camera actually is, and moving one turns auto-orbit off, as a drag does.
 - **Colours:** `<input type=color>` in a 44 px well, with a Reset button.
 - **Toggles:** native checkboxes (auto-orbit and the astilbe sprays). Pause motion and Wallpaper mode are `aria-pressed` buttons.
 - **Native controls** take `accent-color: var(--primary)`. The page sets `caret-color`, `::selection` (bud at 30%), thin ivory scrollbars and `color-scheme: dark`.
