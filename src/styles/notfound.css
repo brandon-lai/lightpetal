@@ -1,9 +1,12 @@
 @import "./tokens.css";
 
+/* Hallmark · waive 38ii · Brygada 1918 true italic, font-synthesis none, on the only head · the 404 speaks in the voice of the flower's label, one italic specimen line on black */
+
 html,
 body {
   margin: 0;
   min-height: 100%;
+  overflow-x: clip;
   background: var(--surface-page);
 }
 
@@ -15,6 +18,7 @@ body {
   font-family: var(--font-ui);
   font-size: var(--text-md);
   line-height: var(--leading);
+  font-synthesis: none;
   -webkit-font-smoothing: antialiased;
   accent-color: var(--primary);
   caret-color: var(--primary);
@@ -82,11 +86,19 @@ p {
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
   text-decoration-color: color-mix(in oklch, var(--primary) 45%, transparent);
-  transition: text-decoration-color var(--dur-hover) var(--ease-out);
+  transition-property: text-decoration-color, scale;
+  transition-duration: var(--dur-hover), var(--dur-press);
+  transition-timing-function: var(--ease-out);
 }
 
 @media (hover: hover) {
   .back:hover {
     text-decoration-color: var(--primary);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .back:active {
+    scale: 0.96;
   }
 }

@@ -1,4 +1,4 @@
-import "./styles/main.css";
+// The stylesheet is linked from index.html, so it applies even if this module never loads.
 import { App } from "./app/app";
 import { parseSettings, serializeSettings } from "./app/settings";
 import { newSeed } from "./flower/hash";

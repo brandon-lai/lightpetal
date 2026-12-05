@@ -1,5 +1,7 @@
 @import "./tokens.css";
 
+/* Hallmark · waive 38ii · Brygada 1918 true italic, font-synthesis none, on every name and the panel title · binomials are italic by botanical convention, and the panel title is the same specimen label */
+
 /* ---- Page ------------------------------------------------------------- */
 
 html,
@@ -7,7 +9,7 @@ body {
   margin: 0;
   height: 100%;
   background: var(--surface-page);
-  overflow: hidden;
+  overflow: clip;
 }
 
 body {
@@ -15,6 +17,7 @@ body {
   font-family: var(--font-ui);
   font-size: var(--text-md);
   line-height: var(--leading);
+  font-synthesis: none;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   accent-color: var(--primary);
@@ -271,7 +274,7 @@ body {
 .panel {
   position: fixed;
   inset: auto calc(var(--edge) + env(safe-area-inset-right)) calc(var(--edge) + var(--hit) + var(--space-2) + env(safe-area-inset-bottom)) auto;
-  width: min(360px, 100vw - 2 * var(--edge));
+  width: min(360px, 100% - 2 * var(--edge));
   max-height: calc(100dvh - 2 * var(--edge) - var(--hit) - var(--space-2) - env(safe-area-inset-bottom));
   margin: 0;
   padding: var(--space-3);
@@ -338,6 +341,7 @@ body {
   font-style: italic;
   font-weight: 460;
   line-height: 1.2;
+  text-wrap: balance;
 }
 
 .hint {
@@ -480,7 +484,7 @@ body {
   width: 14px;
   height: 14px;
   border-radius: var(--radius-pill);
-  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.1);
+  box-shadow: inset 0 0 0 1px var(--ring);
 }
 
 .actions {
@@ -519,7 +523,9 @@ body {
   font-weight: 500;
   list-style: none;
   cursor: pointer;
-  transition: background-color var(--dur-hover) var(--ease-out);
+  transition-property: background-color, color;
+  transition-duration: var(--dur-hover);
+  transition-timing-function: var(--ease-out);
 }
 
 .advanced > summary::-webkit-details-marker {
@@ -602,7 +608,7 @@ body {
 .colour input[type="color"] {
   width: 100%;
   height: var(--hit);
-  padding: 3px;
+  padding: var(--space-1);
   box-sizing: border-box;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-control);
