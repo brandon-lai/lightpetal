@@ -215,10 +215,11 @@ Measured on the live build in Chrome on an Apple M3 Pro GPU, at full bloom and r
 | Device class | Viewport | Drawing buffer | Points | Frame time |
 | --- | --- | --- | --- | --- |
 | Desktop default | 1440×900 at DPR 2 | 2880×1800 | 80,000 | 4.8 ms |
-| Phone default (emulated) | 390×844, DPR 3 capped to 2 | 780×1688 | 30,000 | 1.9–2.0 ms |
+| Phone default (emulated) | 390×844, DPR 3 capped to 2 | 780×1688 | 30,000 | 1.6–2.5 ms |
+| Minimum | 1440×900 at DPR 2 | 2880×1800 | 10,000 | 3.9 ms |
 | Maximum | 1440×900 at DPR 2 | 2880×1800 | 300,000 | 10.5–10.8 ms |
 
-Every case held 60 fps, with requestAnimationFrame at a steady 16.7 ms.
+Every case held 60 fps, with requestAnimationFrame at a steady 16.7 ms. The phone and minimum rows were measured after points began growing as the count drops (see the collision note above): a 10,000-point flower draws larger points but still costs less than the 80,000-point default.
 
 **Auto-scale.** A forced slow start (dev only: `?stress=30` adds a 30 ms busy-wait per frame) ran 33 ms frames at 80,000 points. At 2.5 s the auto-scale cut to 36,000 points, and frames returned to 16.7 ms. The link didn't change.
 
