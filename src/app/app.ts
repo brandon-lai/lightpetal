@@ -55,6 +55,10 @@ export class App {
   /** Where the flower should sit (see Stage.setFraming), and where it is on the way there. */
   private framingTarget = { dx: 0, dy: 0, s: 1 };
   private framingNow = { dx: 0, dy: 0, s: 1 };
+  /** The part of the screen an open panel leaves free, or null for all of it. */
+  private freeArea: { x: number; y: number; w: number; h: number } | null = null;
+  /** Set while a clip records (see capture): called with the canvas after every frame. */
+  private frameHook: ((canvas: HTMLCanvasElement) => void) | null = null;
   private readonly cleanups: (() => void)[] = [];
 
   constructor(
@@ -176,7 +180,7 @@ export class App {
     u.uDrift.value = s.drift * (this.reduced ? 0.5 : 1);
     this.stage.bloom.strength = glowStrength(s.glow, look.glowGain);
     this.stage.setCompanions(s.companions);
-    this.stage.controls.autoRotate = this.orbitOn && !this.paused;
+    this.syncOrbit();
     this.pointer.strength = this.reduced ? 0.5 : 1;
     this.timeline.configure(this.effectiveDuration(), s.after);
     this.applyColors();
@@ -209,15 +213,50 @@ export class App {
    * unobscured part of the screen in CSS px, or null for all of it.
    */
   frameFreeArea(free: { x: number; y: number; w: number; h: number } | null): void {
+    this.freeArea = free;
+    this.reframe();
+  }
+
+  private reframe(): void {
     const W = this.stage.width;
     const H = this.stage.height;
+    // A clip is of the flower alone, centred, whatever panel is open.
+    const free = this.frameHook ? null : this.freeArea;
     if (!free || free.w < 1 || free.h < 1) this.framingTarget = { dx: 0, dy: 0, s: 1 };
     else {
       const s = Math.min(1, Math.min(free.w, free.h) / Math.min(W, H));
       this.framingTarget = { dx: free.x + free.w / 2 - W / 2, dy: free.y + free.h / 2 - H / 2, s };
     }
-    // Reduced motion: the flower moves at once rather than gliding.
-    if (this.reduced) this.easeFraming(Number.POSITIVE_INFINITY);
+    // Reduced motion: the flower moves at once rather than gliding. A clip
+    // starts already centred.
+    if (this.reduced || this.frameHook) this.easeFraming(Number.POSITIVE_INFINITY);
+  }
+
+  private syncOrbit(): void {
+    this.stage.controls.autoRotate = this.orbitOn && !this.paused && !this.frameHook;
+  }
+
+  get recording(): boolean {
+    return this.frameHook !== null;
+  }
+
+  /**
+   * Hands every drawn frame to `fn` until the returned function is called.
+   * Meanwhile the flower stays centred and auto-orbit holds still, so a clip
+   * of one breath loops without a jump.
+   */
+  capture(fn: (canvas: HTMLCanvasElement) => void): () => void {
+    this.frameHook = fn;
+    this.syncOrbit();
+    this.reframe();
+    this.emit();
+    return () => {
+      if (this.frameHook !== fn) return;
+      this.frameHook = null;
+      this.syncOrbit();
+      this.reframe();
+      this.emit();
+    };
   }
 
   private easeFraming(dt: number): void {
@@ -237,7 +276,7 @@ export class App {
 
   setPaused(paused: boolean): void {
     this.paused = paused;
-    this.stage.controls.autoRotate = this.orbitOn && !paused;
+    this.syncOrbit();
     this.emit();
   }
 
@@ -315,6 +354,8 @@ export class App {
     this.easeFraming(dt);
     this.stage.controls.update(motion);
     this.stage.render(Math.floor(this.clock * 24));
+    // Read the frame before the browser presents (and may clear) it.
+    this.frameHook?.(this.stage.renderer.domElement);
     this.frameNo++;
   }
 

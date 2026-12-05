@@ -28,6 +28,8 @@ const FORMAT: Record<RangeKey, (v: number) => [shown: string, spoken: string]> =
 
 export interface PanelActions {
   save(fourK: boolean, button: HTMLButtonElement): void;
+  /** Absent where the browser can't record video; the button is then removed. */
+  loop?: (button: HTMLButtonElement) => void;
   link(button: HTMLButtonElement): void;
   wallpaper(): void;
   isWallpaper(): boolean;
@@ -133,6 +135,12 @@ export function mountPanel(panel: HTMLElement, app: App, actions: PanelActions):
   button("pause").addEventListener("click", () => app.setPaused(!app.paused));
   button("save").addEventListener("click", (e) => actions.save(false, e.currentTarget as HTMLButtonElement));
   button("save4k").addEventListener("click", (e) => actions.save(true, e.currentTarget as HTMLButtonElement));
+  const loop = actions.loop;
+  if (loop) button("loop").addEventListener("click", (e) => loop(e.currentTarget as HTMLButtonElement));
+  else {
+    button("loop").remove();
+    button("wallpaper").classList.remove("wide");
+  }
   button("link").addEventListener("click", (e) => actions.link(e.currentTarget as HTMLButtonElement));
   button("wallpaper").addEventListener("click", () => actions.wallpaper());
   button("reset-colours").addEventListener("click", () => app.update({ centre: null, edge: null }));

@@ -7,9 +7,9 @@ import { announce, flash } from "./chrome";
 
 const FOUR_K = 3840;
 
-const coarse = () => matchMedia("(pointer: coarse)").matches;
+export const coarse = () => matchMedia("(pointer: coarse)").matches;
 
-function download(blob: Blob, name: string): void {
+export function download(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
   const a = Object.assign(document.createElement("a"), { href: url, download: name });
   document.body.append(a);
@@ -18,7 +18,7 @@ function download(blob: Blob, name: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-const isAbort = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
+export const isAbort = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
 
 export async function saveImage(app: App, fourK: boolean, button: HTMLButtonElement): Promise<void> {
   if (button.getAttribute("aria-busy") === "true") return;

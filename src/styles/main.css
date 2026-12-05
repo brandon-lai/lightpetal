@@ -141,12 +141,50 @@ body {
 
 /* After three seconds without movement the icon recedes; any movement, a
    hover or keyboard focus brings it back at once. */
-.idle .open:not(:focus-visible, :hover) {
+.idle:not(.recording) .open:not(:focus-visible, :hover) {
   opacity: 0;
 }
 
 .idle .open:focus-visible {
   transition-duration: 0s;
+}
+
+/* While "Save loop" records, the icon stays and a ring fills over the
+   clip's length. It is page chrome outside the canvas, so not in the clip. */
+.open .rec {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  rotate: -90deg;
+  fill: none;
+  stroke-width: 1.5;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.open .rec .track {
+  stroke: var(--line);
+}
+
+.open .rec .fill {
+  stroke: var(--text-name);
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+}
+
+.recording .open .rec {
+  opacity: 1;
+}
+
+.recording .open .rec .fill {
+  animation: rec-fill var(--rec-dur, 7s) linear both;
+}
+
+@keyframes rec-fill {
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
 /* Wallpaper mode: everything but the flower goes until the pointer moves. */

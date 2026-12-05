@@ -5,6 +5,7 @@ import { newSeed } from "./flower/hash";
 import { FLOWERS } from "./flower/library";
 import { mountChrome } from "./ui/chrome";
 import { prepareLinkButton, saveImage, shareLink } from "./ui/export";
+import { saveLoop, videoFormat } from "./ui/loop";
 import { mountPanel } from "./ui/panel";
 
 function hasWebGL2(): boolean {
@@ -70,8 +71,10 @@ if (!hasWebGL2()) {
   const chrome = mountChrome(panel);
   const linkButton = panel.querySelector<HTMLButtonElement>('[data-action="link"]')!;
   prepareLinkButton(linkButton);
+  const video = videoFormat();
   const renderPanel = mountPanel(panel, app, {
     save: (fourK, button) => void saveImage(app, fourK, button),
+    loop: video ? (button) => void saveLoop(app, video, button, panel) : undefined,
     link: (button) => void shareLink(button, syncUrl),
     wallpaper: () => chrome.setWallpaper(!chrome.wallpaper),
     isWallpaper: () => chrome.wallpaper,
